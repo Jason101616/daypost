@@ -1,0 +1,11 @@
+"Start recording with ${applicationName}" = "Start recording with ${applicationName}";
+"Start ${applicationName} recording" = "Start ${applicationName} recording";
+"Stop recording with ${applicationName}" = "Stop recording with ${applicationName}";
+"Stop ${applicationName} recording" = "Stop ${applicationName} recording";
+"Pause recording with ${applicationName}" = "Pause recording with ${applicationName}";
+"Pause ${applicationName} recording" = "Pause ${applicationName} recording";
+"Switch ${applicationName} to ${mode}" = "Switch ${applicationName} to ${mode}";
+"Use ${mode} in ${applicationName}" = "Use ${mode} in ${applicationName}";
+"Switch ${applicationName} recording mode" = "Switch ${applicationName} recording mode";
+"Show today's footprint in ${applicationName}" = "Show today's footprint in ${applicationName}";
+"Show my ${applicationName} footprint" = "Show my ${applicationName} footprint";

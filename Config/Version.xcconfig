@@ -1,0 +1,11 @@
+// Single source of truth for every Xcode app target.
+MARKETING_VERSION = 1.2
+CURRENT_PROJECT_VERSION = 104
+
+#include "Identity.xcconfig"
+
+// Optional and untracked; see Analytics.example.xcconfig.
+#include? "Analytics.xcconfig"
+
+// Vendor-issued sign-in settings, when this checkout has them (untracked).
+#include? "AIVendors.xcconfig"

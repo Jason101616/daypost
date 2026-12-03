@@ -1,0 +1,12 @@
+// Identifiers every fork must change. The committed values are placeholders:
+// unsigned and simulator builds work with them, signed builds need your own.
+// Put overrides in Config/Local.xcconfig (ignored by git); see README.md.
+DAYPOST_BUNDLE_ID_PREFIX = com.example.daypost
+DAYPOST_ICLOUD_CONTAINER = iCloud.com.example.daypost
+// Shared between the app and its widgets.
+DAYPOST_APP_GROUP = group.com.example.daypost
+
+// Your Apple Developer team id. Empty means unsigned builds only.
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

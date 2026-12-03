@@ -1,0 +1,823 @@
+name: LocalJournal
+options:
+  minimumXcodeGenVersion: 2.45.0
+  transitivelyLinkDependencies: true
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "15.0"
+configFiles:
+  Debug: Config/Version.xcconfig
+  Release: Config/Version.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+packages:
+  # Linked into the shipping apps; used only when built with ANALYTICS.
+  TelemetryDeck:
+    url: https://github.com/TelemetryDeck/SwiftSDK
+    exactVersion: 2.14.2
+targets:
+  LocalJournalSQLiteIdentityGuard-iOS:
+    type: library.static
+    platform: iOS
+    productName: LocalJournalSQLiteIdentityGuard
+    sources:
+      - path: Sources/LocalJournalSQLiteIdentityGuard
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalSQLiteIdentityGuard
+        PRODUCT_MODULE_NAME: LocalJournalSQLiteIdentityGuard
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalSQLiteIdentityGuard
+        DEFINES_MODULE: YES
+        MODULEMAP_FILE: Sources/LocalJournalSQLiteIdentityGuard/include/module.modulemap
+        HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Sources/LocalJournalSQLiteIdentityGuard/include"
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalSQLiteIdentityGuard-macOS:
+    type: library.static
+    platform: macOS
+    productName: LocalJournalSQLiteIdentityGuard
+    sources:
+      - path: Sources/LocalJournalSQLiteIdentityGuard
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalSQLiteIdentityGuard
+        PRODUCT_MODULE_NAME: LocalJournalSQLiteIdentityGuard
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalSQLiteIdentityGuard
+        DEFINES_MODULE: YES
+        MODULEMAP_FILE: Sources/LocalJournalSQLiteIdentityGuard/include/module.modulemap
+        HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Sources/LocalJournalSQLiteIdentityGuard/include"
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalCore-iOS:
+    type: library.static
+    platform: iOS
+    productName: LocalJournalCore
+    sources:
+      - path: Sources/LocalJournalCore
+    dependencies:
+      - sdk: libsqlite3.tbd
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCore
+        PRODUCT_MODULE_NAME: LocalJournalCore
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCore
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        SWIFT_PACKAGE_NAME: LocalJournal
+  LocalJournalCore-macOS:
+    type: library.static
+    platform: macOS
+    productName: LocalJournalCore
+    sources:
+      - path: Sources/LocalJournalCore
+    dependencies:
+      - sdk: libsqlite3.tbd
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCore
+        PRODUCT_MODULE_NAME: LocalJournalCore
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCore
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        SWIFT_PACKAGE_NAME: LocalJournal
+  LocalJournalCoreInternalSupport-iOS:
+    type: library.static
+    platform: iOS
+    productName: LocalJournalCoreInternalSupport
+    sources:
+      - path: Sources/LocalJournalCoreInternalSupport
+    dependencies:
+      - target: LocalJournalCore-iOS
+      - target: LocalJournalSQLiteIdentityGuard-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCoreInternalSupport
+        PRODUCT_MODULE_NAME: LocalJournalCoreInternalSupport
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCoreInternalSupport
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        SWIFT_PACKAGE_NAME: LocalJournal
+  LocalJournalCoreInternalSupport-macOS:
+    type: library.static
+    platform: macOS
+    productName: LocalJournalCoreInternalSupport
+    sources:
+      - path: Sources/LocalJournalCoreInternalSupport
+    dependencies:
+      - target: LocalJournalCore-macOS
+      - target: LocalJournalSQLiteIdentityGuard-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCoreInternalSupport
+        PRODUCT_MODULE_NAME: LocalJournalCoreInternalSupport
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCoreInternalSupport
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        SWIFT_PACKAGE_NAME: LocalJournal
+  LocalJournalUITestFixtureSupport-iOS:
+    type: library.static
+    platform: iOS
+    productName: LocalJournalUITestFixtureSupport
+    sources:
+      - path: Sources/LocalJournalUITestFixtureSupport
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalUITestFixtureSupport
+        PRODUCT_MODULE_NAME: LocalJournalUITestFixtureSupport
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalUITestFixtureSupport
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalUITestFixtureSupport-macOS:
+    type: library.static
+    platform: macOS
+    productName: LocalJournalUITestFixtureSupport
+    sources:
+      - path: Sources/LocalJournalUITestFixtureSupport
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalUITestFixtureSupport
+        PRODUCT_MODULE_NAME: LocalJournalUITestFixtureSupport
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalUITestFixtureSupport
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalCloudKit-iOS:
+    type: library.static
+    platform: iOS
+    productName: LocalJournalCloudKit
+    sources:
+      - path: Sources/LocalJournalCloudKit
+    dependencies:
+      - target: LocalJournalCore-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKit
+        PRODUCT_MODULE_NAME: LocalJournalCloudKit
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKit
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalCloudKit-macOS:
+    type: library.static
+    platform: macOS
+    productName: LocalJournalCloudKit
+    sources:
+      - path: Sources/LocalJournalCloudKit
+    dependencies:
+      - target: LocalJournalCore-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKit
+        PRODUCT_MODULE_NAME: LocalJournalCloudKit
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKit
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalCloudKitInternalSupport-iOS:
+    type: library.static
+    platform: iOS
+    productName: LocalJournalCloudKitInternalSupport
+    sources:
+      - path: Sources/LocalJournalCloudKitInternalSupport
+    dependencies:
+      - target: LocalJournalCloudKit-iOS
+      - target: LocalJournalCore-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKitInternalSupport
+        PRODUCT_MODULE_NAME: LocalJournalCloudKitInternalSupport
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKitInternalSupport
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalCloudKitInternalSupport-macOS:
+    type: library.static
+    platform: macOS
+    productName: LocalJournalCloudKitInternalSupport
+    sources:
+      - path: Sources/LocalJournalCloudKitInternalSupport
+    dependencies:
+      - target: LocalJournalCloudKit-macOS
+      - target: LocalJournalCore-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKitInternalSupport
+        PRODUCT_MODULE_NAME: LocalJournalCloudKitInternalSupport
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKitInternalSupport
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+  LocalJournalCoreChecks-macOS:
+    type: tool
+    platform: macOS
+    productName: LocalJournalCoreChecks
+    sources:
+      - path: Sources/LocalJournalCoreChecks
+    dependencies:
+      - target: LocalJournalCore-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCoreChecks
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCoreChecks
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path"
+  LocalJournalCoreTests-iOS:
+    type: bundle.unit-test
+    platform: iOS
+    productName: LocalJournalCoreTests
+    sources:
+      - path: Tests/LocalJournalCoreTests
+    dependencies:
+      - target: LocalJournalCore-iOS
+      - target: LocalJournalCoreInternalSupport-iOS
+      - target: LocalJournalUITestFixtureSupport-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCoreTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCoreTests.iOS
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_PACKAGE_NAME: LocalJournal
+  LocalJournalCoreTests-macOS:
+    type: bundle.unit-test
+    platform: macOS
+    productName: LocalJournalCoreTests
+    sources:
+      - path: Tests/LocalJournalCoreTests
+    dependencies:
+      - target: LocalJournalCore-macOS
+      - target: LocalJournalCoreInternalSupport-macOS
+      - target: LocalJournalUITestFixtureSupport-macOS
+      - target: LocalJournalCoreChecks-macOS
+        link: false
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCoreTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCoreTests.macOS
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_PACKAGE_NAME: LocalJournal
+  LocalJournalCloudKitTests-iOS:
+    type: bundle.unit-test
+    platform: iOS
+    productName: LocalJournalCloudKitTests
+    sources:
+      - path: Tests/LocalJournalCloudKitTests
+    dependencies:
+      - target: LocalJournalCloudKit-iOS
+      - target: LocalJournalCloudKitInternalSupport-iOS
+      - target: LocalJournalCore-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKitTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKitTests.iOS
+        GENERATE_INFOPLIST_FILE: YES
+  LocalJournalCloudKitTests-macOS:
+    type: bundle.unit-test
+    platform: macOS
+    productName: LocalJournalCloudKitTests
+    sources:
+      - path: Tests/LocalJournalCloudKitTests
+    dependencies:
+      - target: LocalJournalCloudKit-macOS
+      - target: LocalJournalCloudKitInternalSupport-macOS
+      - target: LocalJournalCore-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKitTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKitTests.macOS
+        GENERATE_INFOPLIST_FILE: YES
+  LocalJournalCloudKitAudit-iOS:
+    type: application
+    platform: iOS
+    productName: LocalJournalCloudKitAudit
+    sources:
+      - path: Sources/LocalJournalCloudKitAuditHost
+    dependencies:
+      - target: LocalJournalCloudKitInternalSupport-iOS
+      - target: LocalJournalCloudKit-iOS
+      - target: LocalJournalCore-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKitAudit
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKitAudit
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournalCloudKitAudit-iOS.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: LocalJournal CloudKit Audit
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_AUDIT"
+        TARGETED_DEVICE_FAMILY: "1"
+  LocalJournalCloudKitAudit-macOS:
+    type: application
+    platform: macOS
+    productName: LocalJournalCloudKitAudit
+    sources:
+      - path: Sources/LocalJournalCloudKitAuditHost
+    dependencies:
+      - target: LocalJournalCloudKitInternalSupport-macOS
+      - target: LocalJournalCloudKit-macOS
+      - target: LocalJournalCore-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalCloudKitAudit
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCloudKitAudit
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournalCloudKitAudit-macOS.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: LocalJournal CloudKit Audit
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_AUDIT"
+  DaypostWidgets-iOS:
+    type: app-extension
+    platform: iOS
+    productName: DaypostWidgets
+    sources:
+      - path: Sources/DaypostWidgets
+      - path: Sources/DaypostShared
+      # Foundation only; the widgets read what the app writes with it.
+      - path: Sources/LocalJournalCore/FootprintWidgetSnapshot.swift
+      - path: Sources/LocalJournalCore/DaypostIdentity.swift
+    settings:
+      base:
+        PRODUCT_NAME: DaypostWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: Config/DaypostWidgets.entitlements
+    info:
+      path: Config/DaypostWidgets-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        CFBundleDisplayName: Daypost
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  LocalJournal-iOS:
+    type: application
+    platform: iOS
+    productName: LocalJournal
+    sources:
+      - path: Sources/LocalJournalApp
+      - path: Sources/DaypostShared
+      - path: Sources/DaypostShortcuts
+      - path: Sources/LocalJournalOfficial
+    dependencies:
+      - target: LocalJournalCore-iOS
+      - target: LocalJournalCloudKit-iOS
+      - package: TelemetryDeck
+      - target: DaypostWidgets-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournal
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal
+        LOCALJOURNAL_DISPLAY_NAME: Daypost
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournal-iOS.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: "$(LOCALJOURNAL_DISPLAY_NAME)"
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_SUPPORT $(DAYPOST_ANALYTICS_CONDITION)"
+        OTHER_LDFLAGS: "$(inherited) -u _LocalJournalOfficialCloudKitFoundationLinkAnchor"
+    info:
+      path: Config/LocalJournal-iOS-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        LSApplicationQueriesSchemes: [comgooglemaps, iosamap, baidumap]
+        DaypostAnalyticsAppID: "$(DAYPOST_ANALYTICS_APP_ID)"
+        AIVendorSignIn_claude: "$(AI_SIGN_IN_CLAUDE)"
+        AIVendorSignIn_chatGPT: "$(AI_SIGN_IN_CHATGPT)"
+        AIVendorSignIn_google: "$(AI_SIGN_IN_GOOGLE)"
+        AIVendorSignIn_copilot: "$(AI_SIGN_IN_COPILOT)"
+        AIVendorSignIn_antigravity: "$(AI_SIGN_IN_ANTIGRAVITY)"
+        AIVendorSignIn_xAI: "$(AI_SIGN_IN_XAI)"
+        AIVendorSignIn_kimi: "$(AI_SIGN_IN_KIMI)"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Footprint import
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, public.json]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX track
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: application/gpx+xml
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML file
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [kml]
+              public.mime-type: application/vnd.google-earth.kml+xml
+        LSSupportsOpeningDocumentsInPlace: false
+        NSLocationWhenInUseUsageDescription: Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With Always access, Daypost keeps your footprint while the app is closed. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSSupportsLiveActivities: true
+        NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.
+        NSHealthUpdateUsageDescription: Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.
+        NSMotionUsageDescription: Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Footprint: Precise locations keep your places from being kilometres off.
+        UIBackgroundModes: [location]
+        CFBundleDisplayName: "$(LOCALJOURNAL_DISPLAY_NAME)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        UIUserInterfaceStyle: Light
+        NSPhotoLibraryUsageDescription: Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        NSDocumentsFolderUsageDescription: Daypost stores Markdown and JSON journal files in its iCloud container.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+    scheme:
+      testTargets:
+        - LocalJournalCoreTests-iOS
+        - LocalJournalCloudKitTests-iOS
+        - LocalJournalUITests
+      gatherCoverageData: false
+  LocalJournalUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    productName: LocalJournalUITests
+    sources:
+      - path: Tests/LocalJournalUITests
+    dependencies:
+      - target: LocalJournal-iOS-UITestHost
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalUITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LocalJournal-iOS-UITestHost
+  LocalJournal-iOS-Free:
+    type: application
+    platform: iOS
+    productName: LocalJournalFree
+    sources:
+      - path: Sources/LocalJournalApp
+      - path: Sources/DaypostShared
+    dependencies:
+      - target: LocalJournalCore-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalFree
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalFree
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: LocalJournal Free
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+    info:
+      path: Config/LocalJournal-iOS-Free-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        LSApplicationQueriesSchemes: [comgooglemaps, iosamap, baidumap]
+        AIVendorSignIn_claude: "$(AI_SIGN_IN_CLAUDE)"
+        AIVendorSignIn_chatGPT: "$(AI_SIGN_IN_CHATGPT)"
+        AIVendorSignIn_google: "$(AI_SIGN_IN_GOOGLE)"
+        AIVendorSignIn_copilot: "$(AI_SIGN_IN_COPILOT)"
+        AIVendorSignIn_antigravity: "$(AI_SIGN_IN_ANTIGRAVITY)"
+        AIVendorSignIn_xAI: "$(AI_SIGN_IN_XAI)"
+        AIVendorSignIn_kimi: "$(AI_SIGN_IN_KIMI)"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Footprint import
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, public.json]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX track
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: application/gpx+xml
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML file
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [kml]
+              public.mime-type: application/vnd.google-earth.kml+xml
+        LSSupportsOpeningDocumentsInPlace: false
+        NSLocationWhenInUseUsageDescription: Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With Always access, Daypost keeps your footprint while the app is closed. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSSupportsLiveActivities: true
+        NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.
+        NSHealthUpdateUsageDescription: Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.
+        NSMotionUsageDescription: Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Footprint: Precise locations keep your places from being kilometres off.
+        UIBackgroundModes: [location]
+        CFBundleDisplayName: LocalJournal Free
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIUserInterfaceStyle: Light
+        NSPhotoLibraryUsageDescription: LocalJournal reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        NSDocumentsFolderUsageDescription: LocalJournal stores Markdown and JSON journal files locally in this free-provisioning build.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+    scheme:
+      testTargets:
+        - LocalJournalCoreTests-iOS
+        - LocalJournalUITests-Free
+      gatherCoverageData: false
+  LocalJournalUITests-Free:
+    type: bundle.ui-testing
+    platform: iOS
+    productName: LocalJournalFreeUITests
+    sources:
+      - path: Tests/LocalJournalUITests
+    dependencies:
+      - target: LocalJournal-iOS-UITestHost
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalFreeUITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalFreeUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LocalJournal-iOS-UITestHost
+  LocalJournal-iOS-UITestHost:
+    type: application
+    platform: iOS
+    productName: LocalJournalUITestHost
+    sources:
+      - path: Sources/LocalJournalApp
+      - path: Sources/DaypostShared
+    dependencies:
+      - target: LocalJournalCore-iOS
+      - target: LocalJournalUITestFixtureSupport-iOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalUITestHost
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalUITestHost
+        INFOPLIST_KEY_CFBundleDisplayName: LocalJournal UI Test Host
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) UI_TEST_SUPPORT"
+    info:
+      path: Config/LocalJournal-iOS-UITestHost-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        LSApplicationQueriesSchemes: [comgooglemaps, iosamap, baidumap]
+        AIVendorSignIn_claude: "$(AI_SIGN_IN_CLAUDE)"
+        AIVendorSignIn_chatGPT: "$(AI_SIGN_IN_CHATGPT)"
+        AIVendorSignIn_google: "$(AI_SIGN_IN_GOOGLE)"
+        AIVendorSignIn_copilot: "$(AI_SIGN_IN_COPILOT)"
+        AIVendorSignIn_antigravity: "$(AI_SIGN_IN_ANTIGRAVITY)"
+        AIVendorSignIn_xAI: "$(AI_SIGN_IN_XAI)"
+        AIVendorSignIn_kimi: "$(AI_SIGN_IN_KIMI)"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Footprint import
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, public.json]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX track
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: application/gpx+xml
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML file
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [kml]
+              public.mime-type: application/vnd.google-earth.kml+xml
+        LSSupportsOpeningDocumentsInPlace: false
+        NSLocationWhenInUseUsageDescription: Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With Always access, Daypost keeps your footprint while the app is closed. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSSupportsLiveActivities: true
+        NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.
+        NSHealthUpdateUsageDescription: Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.
+        NSMotionUsageDescription: Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Footprint: Precise locations keep your places from being kilometres off.
+        UIBackgroundModes: [location]
+        CFBundleDisplayName: LocalJournal UI Test Host
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIUserInterfaceStyle: Light
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+  LocalJournal-macOS:
+    type: application
+    platform: macOS
+    productName: LocalJournal
+    sources:
+      - path: Sources/LocalJournalApp
+      - path: Sources/DaypostShared
+      - path: Sources/LocalJournalOfficial
+    dependencies:
+      - target: LocalJournalCore-macOS
+      - target: LocalJournalCloudKit-macOS
+      - package: TelemetryDeck
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournal
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal
+        LOCALJOURNAL_DISPLAY_NAME: Daypost
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournal-macOS.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: "$(LOCALJOURNAL_DISPLAY_NAME)"
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_NSHighResolutionCapable: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_SUPPORT $(DAYPOST_ANALYTICS_CONDITION)"
+        OTHER_LDFLAGS: "$(inherited) -u _LocalJournalOfficialCloudKitFoundationLinkAnchor"
+    info:
+      path: Config/LocalJournal-macOS-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        DaypostAnalyticsAppID: "$(DAYPOST_ANALYTICS_APP_ID)"
+        AIVendorSignIn_claude: "$(AI_SIGN_IN_CLAUDE)"
+        AIVendorSignIn_chatGPT: "$(AI_SIGN_IN_CHATGPT)"
+        AIVendorSignIn_google: "$(AI_SIGN_IN_GOOGLE)"
+        AIVendorSignIn_copilot: "$(AI_SIGN_IN_COPILOT)"
+        AIVendorSignIn_antigravity: "$(AI_SIGN_IN_ANTIGRAVITY)"
+        AIVendorSignIn_xAI: "$(AI_SIGN_IN_XAI)"
+        AIVendorSignIn_kimi: "$(AI_SIGN_IN_KIMI)"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Footprint import
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, public.json]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX track
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: application/gpx+xml
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML file
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [kml]
+              public.mime-type: application/vnd.google-earth.kml+xml
+        CFBundleDisplayName: "$(LOCALJOURNAL_DISPLAY_NAME)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.productivity
+        NSPrincipalClass: NSApplication
+        NSHighResolutionCapable: true
+        NSPhotoLibraryUsageDescription: Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        NSDocumentsFolderUsageDescription: Daypost stores Markdown and JSON journal files in its iCloud container.
+        NSDesktopFolderUsageDescription: Daypost may open external media folders you choose.
+        NSRemovableVolumesUsageDescription: Daypost can index media from an external SSD folder you choose.
+    scheme:
+      testTargets:
+        - LocalJournalCoreTests-macOS
+        - LocalJournalCloudKitTests-macOS
+      gatherCoverageData: false
+  LocalJournalMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    productName: LocalJournalMacUITests
+    sources:
+      - path: Tests/LocalJournalMacUITests
+    dependencies:
+      - target: LocalJournal-macOS-UITestHost
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalMacUITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalMacUITests
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournalMacUITests.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LocalJournal-macOS-UITestHost
+  LocalJournal-macOS-UITestHost:
+    type: application
+    platform: macOS
+    productName: LocalJournalMacUITestHost
+    sources:
+      - path: Sources/LocalJournalApp
+      - path: Sources/DaypostShared
+    dependencies:
+      - target: LocalJournalCore-macOS
+      - target: LocalJournalUITestFixtureSupport-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalMacUITestHost
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalMacUITestHost
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournal-macOS-UITestHost.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: LocalJournal Mac UI Test Host
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_NSHighResolutionCapable: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) UI_TEST_SUPPORT LOCALJOURNAL_MAC_UI_TEST_HOST"
+    info:
+      path: Config/LocalJournal-macOS-UITestHost-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        CFBundleDisplayName: LocalJournal Mac UI Test Host
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSPrincipalClass: NSApplication
+        NSHighResolutionCapable: true
+  LocalJournal-macOS-Local:
+    type: application
+    platform: macOS
+    productName: LocalJournalLocal
+    sources:
+      - path: Sources/LocalJournalApp
+      - path: Sources/DaypostShared
+    dependencies:
+      - target: LocalJournalCore-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalJournalLocal
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal.local
+        CODE_SIGN_ENTITLEMENTS: Config/LocalJournal-macOS-local.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: LocalJournal Local
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_NSHighResolutionCapable: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_LOCAL_BUILD"
+    info:
+      path: Config/LocalJournal-macOS-Local-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        AIVendorSignIn_claude: "$(AI_SIGN_IN_CLAUDE)"
+        AIVendorSignIn_chatGPT: "$(AI_SIGN_IN_CHATGPT)"
+        AIVendorSignIn_google: "$(AI_SIGN_IN_GOOGLE)"
+        AIVendorSignIn_copilot: "$(AI_SIGN_IN_COPILOT)"
+        AIVendorSignIn_antigravity: "$(AI_SIGN_IN_ANTIGRAVITY)"
+        AIVendorSignIn_xAI: "$(AI_SIGN_IN_XAI)"
+        AIVendorSignIn_kimi: "$(AI_SIGN_IN_KIMI)"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Footprint import
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, public.json]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX track
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: application/gpx+xml
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML file
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [kml]
+              public.mime-type: application/vnd.google-earth.kml+xml
+        CFBundleDisplayName: LocalJournal Local
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSPrincipalClass: NSApplication
+        NSHighResolutionCapable: true
+        NSPhotoLibraryUsageDescription: LocalJournal Local reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        NSDocumentsFolderUsageDescription: LocalJournal Local stores Markdown and JSON journal files in its isolated local data folder.
+        NSDesktopFolderUsageDescription: LocalJournal Local may open external media folders you choose.
+        NSRemovableVolumesUsageDescription: LocalJournal Local can index media from an external SSD folder you choose.
+    scheme:
+      testTargets:
+        - LocalJournalCoreTests-macOS
+      gatherCoverageData: false
+schemes:
+  LocalJournalCloudKitAudit-iOS:
+    build:
+      targets:
+        LocalJournalCloudKitAudit-iOS: [running, testing, analyzing]
+  LocalJournalCloudKitAudit-macOS:
+    build:
+      targets:
+        LocalJournalCloudKitAudit-macOS: [running, testing, analyzing]
+  LocalJournal-iOS-UITestHost:
+    build:
+      targets:
+        LocalJournal-iOS-UITestHost: [running, testing, analyzing]
+        LocalJournalUITests: [testing]
+    test:
+      targets:
+        - LocalJournalUITests
+  LocalJournal-macOS-UITestHost:
+    build:
+      targets:
+        LocalJournal-macOS-UITestHost: [running, testing, analyzing]
+        LocalJournalMacUITests: [testing]
+    test:
+      targets:
+        - LocalJournalMacUITests

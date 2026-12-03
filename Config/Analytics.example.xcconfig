@@ -1,0 +1,4 @@
+// Copy to Config/Analytics.xcconfig (untracked) to build with usage analytics.
+// Without that file, or with an empty app ID, Daypost sends nothing.
+DAYPOST_ANALYTICS_CONDITION = ANALYTICS
+DAYPOST_ANALYTICS_APP_ID =

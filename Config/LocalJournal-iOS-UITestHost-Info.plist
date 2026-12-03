@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AIVendorSignIn_antigravity</key>
+	<string>$(AI_SIGN_IN_ANTIGRAVITY)</string>
+	<key>AIVendorSignIn_chatGPT</key>
+	<string>$(AI_SIGN_IN_CHATGPT)</string>
+	<key>AIVendorSignIn_claude</key>
+	<string>$(AI_SIGN_IN_CLAUDE)</string>
+	<key>AIVendorSignIn_copilot</key>
+	<string>$(AI_SIGN_IN_COPILOT)</string>
+	<key>AIVendorSignIn_google</key>
+	<string>$(AI_SIGN_IN_GOOGLE)</string>
+	<key>AIVendorSignIn_kimi</key>
+	<string>$(AI_SIGN_IN_KIMI)</string>
+	<key>AIVendorSignIn_xAI</key>
+	<string>$(AI_SIGN_IN_XAI)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>LocalJournal UI Test Host</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Footprint import</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.topografix.gpx</string>
+				<string>com.google.earth.kml</string>
+				<string>public.json</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>DaypostAppGroup</key>
+	<string>$(DAYPOST_APP_GROUP)</string>
+	<key>DaypostBundleIDPrefix</key>
+	<string>$(DAYPOST_BUNDLE_ID_PREFIX)</string>
+	<key>DaypostICloudContainer</key>
+	<string>$(DAYPOST_ICLOUD_CONTAINER)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>iosamap</string>
+		<string>baidumap</string>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>With Always access, Daypost keeps your footprint while the app is closed. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>Footprint</key>
+		<string>Precise locations keep your places from being kilometres off.</string>
+	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>GPX track</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.topografix.gpx</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gpx</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/gpx+xml</string>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>KML file</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.google.earth.kml</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>kml</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/vnd.google-earth.kml+xml</string>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

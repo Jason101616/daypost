@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AIVendorSignIn_antigravity</key>
+	<string>$(AI_SIGN_IN_ANTIGRAVITY)</string>
+	<key>AIVendorSignIn_chatGPT</key>
+	<string>$(AI_SIGN_IN_CHATGPT)</string>
+	<key>AIVendorSignIn_claude</key>
+	<string>$(AI_SIGN_IN_CLAUDE)</string>
+	<key>AIVendorSignIn_copilot</key>
+	<string>$(AI_SIGN_IN_COPILOT)</string>
+	<key>AIVendorSignIn_google</key>
+	<string>$(AI_SIGN_IN_GOOGLE)</string>
+	<key>AIVendorSignIn_kimi</key>
+	<string>$(AI_SIGN_IN_KIMI)</string>
+	<key>AIVendorSignIn_xAI</key>
+	<string>$(AI_SIGN_IN_XAI)</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>LocalJournal Local</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Footprint import</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.topografix.gpx</string>
+				<string>com.google.earth.kml</string>
+				<string>public.json</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>DaypostAppGroup</key>
+	<string>$(DAYPOST_APP_GROUP)</string>
+	<key>DaypostBundleIDPrefix</key>
+	<string>$(DAYPOST_BUNDLE_ID_PREFIX)</string>
+	<key>DaypostICloudContainer</key>
+	<string>$(DAYPOST_ICLOUD_CONTAINER)</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>LocalJournal Local may open external media folders you choose.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>LocalJournal Local stores Markdown and JSON journal files in its isolated local data folder.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>LocalJournal Local reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>LocalJournal Local can index media from an external SSD folder you choose.</string>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>GPX track</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.topografix.gpx</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gpx</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/gpx+xml</string>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>KML file</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.google.earth.kml</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>kml</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/vnd.google-earth.kml+xml</string>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

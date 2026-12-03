@@ -1,0 +1,4 @@
+module LocalJournalSQLiteIdentityGuard {
+    header "LocalJournalSQLiteIdentityGuard.h"
+    export *
+}

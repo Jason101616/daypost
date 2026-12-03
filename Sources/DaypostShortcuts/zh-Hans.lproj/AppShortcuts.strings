@@ -1,0 +1,11 @@
+"Start recording with ${applicationName}" = "用${applicationName}开始记录";
+"Start ${applicationName} recording" = "${applicationName}开始记录";
+"Stop recording with ${applicationName}" = "用${applicationName}停止记录";
+"Stop ${applicationName} recording" = "${applicationName}停止记录";
+"Pause recording with ${applicationName}" = "用${applicationName}暂停记录";
+"Pause ${applicationName} recording" = "${applicationName}暂停记录";
+"Switch ${applicationName} to ${mode}" = "用${applicationName}切换到${mode}";
+"Use ${mode} in ${applicationName}" = "${applicationName}切换到${mode}";
+"Switch ${applicationName} recording mode" = "${applicationName}切换记录模式";
+"Show today's footprint in ${applicationName}" = "用${applicationName}显示今日足迹";
+"Show my ${applicationName} footprint" = "${applicationName}今日足迹";

@@ -1,0 +1,18 @@
+// Account sign-ins that need a vendor's permission. Copy this file to
+// Config/AIVendors.xcconfig (untracked) and fill in only what a vendor has
+// issued to Daypost. Never use another app's client ID or redirect URI.
+//
+// Each value is: enabled|client id|redirect URI. Anything but YES with a
+// client ID shows "Sign-in coming soon".
+//
+// "//" starts a comment in xcconfig files, so write a URL's slashes as
+// $(SLASH): myapp:$(SLASH)$(SLASH)callback
+SLASH = /
+
+AI_SIGN_IN_CLAUDE = NO||
+AI_SIGN_IN_CHATGPT = NO||
+AI_SIGN_IN_GOOGLE = NO||
+AI_SIGN_IN_COPILOT = NO||
+AI_SIGN_IN_ANTIGRAVITY = NO||
+AI_SIGN_IN_XAI = NO||
+AI_SIGN_IN_KIMI = NO||

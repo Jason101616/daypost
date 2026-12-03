@@ -1,0 +1,135 @@
+{
+  "formatVersion": 1,
+  "scope": {
+    "containerIdentifier": "iCloud.com.example.daypost",
+    "database": "private",
+    "zoneName": "LocalJournalManagedV1"
+  },
+  "codecSchemaVersion": 1,
+  "minimumReader": {
+    "version": "1.0",
+    "build": 76
+  },
+  "minimumWriter": {
+    "version": "1.0",
+    "build": 76
+  },
+  "developmentMeasuredLimits": {
+    "status": "pending"
+  },
+  "dashboardGeneration": {
+    "status": "pending"
+  },
+  "recordTypes": [
+    {
+      "name": "LJEventChunkV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJEventEnvelopeV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJMediaBlobV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJMediaManifestV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJNamespaceV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJOperationPageV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJOperationV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJPurgeFencePageV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJPurgeFenceV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJRedactedEventStubV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    },
+    {
+      "name": "LJRedactionManifestV1",
+      "fields": [
+        {"name": "schemaVersion", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "payloadByteCount", "type": "int64", "storage": "clear", "customIndexes": []},
+        {"name": "logicalDigest", "type": "string", "storage": "encrypted", "customIndexes": []},
+        {"name": "payload", "type": "bytes", "storage": "encrypted", "customIndexes": []},
+        {"name": "payloadSHA256", "type": "string", "storage": "encrypted", "customIndexes": []}
+      ]
+    }
+  ]
+}
