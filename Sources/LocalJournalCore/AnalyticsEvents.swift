@@ -133,6 +133,23 @@ public enum AnalyticsTripImportFailure: String, AnalyticsValue {
     }
 }
 
+public enum AnalyticsAssistantSource: String, AnalyticsValue {
+    case today, entry, trip, me
+}
+
+public enum AnalyticsAssistantOutcome: String, AnalyticsValue {
+    case answered, failed, stopped
+}
+
+/// The kind of data a tool used, never what it read.
+public enum AnalyticsAssistantData: String, AnalyticsValue {
+    case basics, journal, footprint, trips, photos, calendar, web, email, mcp, memory, device
+}
+
+public enum AnalyticsAssistantToolOutcome: String, AnalyticsValue {
+    case done, failed, declined, cancelled
+}
+
 /// Whole days since analytics first saw this install.
 public enum AnalyticsDayBucket: String, AnalyticsValue {
     case day0 = "d0"
@@ -195,6 +212,9 @@ public enum AnalyticsEvent: Hashable, Sendable {
     case tripImportSucceeded(kind: AnalyticsTripImportKind)
     case tripImportFailed(reasonClass: AnalyticsTripImportFailure)
     case tripStopAdded
+    case assistantOpened(source: AnalyticsAssistantSource)
+    case assistantTurn(outcome: AnalyticsAssistantOutcome)
+    case assistantTool(data: AnalyticsAssistantData, outcome: AnalyticsAssistantToolOutcome)
     case widgetAdded
     case liveActivityStarted
     case appOpened(dayIndex: AnalyticsDayBucket)
@@ -223,6 +243,9 @@ public enum AnalyticsEvent: Hashable, Sendable {
         case tripImportSucceeded = "trip_import_succeeded"
         case tripImportFailed = "trip_import_failed"
         case tripStopAdded = "trip_stop_added"
+        case assistantOpened = "assistant_opened"
+        case assistantTurn = "assistant_turn"
+        case assistantTool = "assistant_tool"
         case widgetAdded = "widget_added"
         case liveActivityStarted = "live_activity_started"
         case appOpened = "app_opened"
@@ -253,6 +276,9 @@ public enum AnalyticsEvent: Hashable, Sendable {
         case .tripImportSucceeded: .tripImportSucceeded
         case .tripImportFailed: .tripImportFailed
         case .tripStopAdded: .tripStopAdded
+        case .assistantOpened: .assistantOpened
+        case .assistantTurn: .assistantTurn
+        case .assistantTool: .assistantTool
         case .widgetAdded: .widgetAdded
         case .liveActivityStarted: .liveActivityStarted
         case .appOpened: .appOpened
@@ -274,6 +300,9 @@ public enum AnalyticsEvent: Hashable, Sendable {
         case let .aiDraftFailed(errorClass): ["error_class": errorClass.rawValue]
         case let .tripImportStarted(kind), let .tripImportSucceeded(kind): ["kind": kind.rawValue]
         case let .tripImportFailed(reason): ["reason_class": reason.rawValue]
+        case let .assistantOpened(source): ["source": source.rawValue]
+        case let .assistantTurn(outcome): ["outcome": outcome.rawValue]
+        case let .assistantTool(data, outcome): ["data": data.rawValue, "outcome": outcome.rawValue]
         case let .appOpened(dayIndex): ["day_index": dayIndex.rawValue]
         case let .sessionEnded(length): ["length": length.rawValue]
         case .onboardingViewed, .onboardingFinished, .aiDraftRequested, .aiDraftSucceeded,
@@ -318,6 +347,12 @@ extension AnalyticsEvent {
         case .tripImportSucceeded: each { .tripImportSucceeded(kind: $0) }
         case .tripImportFailed: each { .tripImportFailed(reasonClass: $0) }
         case .tripStopAdded: [.tripStopAdded]
+        case .assistantOpened: each { .assistantOpened(source: $0) }
+        case .assistantTurn: each { .assistantTurn(outcome: $0) }
+        case .assistantTool:
+            AnalyticsAssistantData.allCases.flatMap { data in
+                AnalyticsAssistantToolOutcome.allCases.map { .assistantTool(data: data, outcome: $0) }
+            }
         case .widgetAdded: [.widgetAdded]
         case .liveActivityStarted: [.liveActivityStarted]
         case .appOpened: each { .appOpened(dayIndex: $0) }

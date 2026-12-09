@@ -134,6 +134,7 @@ final class ICloudEntryHydrationCoordinator: NSObject {
     private var hydrationStartedAt = Date()
     private var isInteractionActive = false
     private var isRunning = false
+    private var isSuspended = false
 
     /// Keep File Provider work bounded to one screen until useful text is on
     /// screen. A failure inside this window stays inside it; it must not turn
@@ -215,8 +216,35 @@ final class ICloudEntryHydrationCoordinator: NSObject {
         InstalledLaunchPerformanceProbe.shared.markStartupPhase(
             .metadataQueryStarted
         )
+        if isSuspended {
+            query.disableUpdates()
+        } else {
+            startMaintenanceLoop()
+        }
+    }
+
+    private func startMaintenanceLoop() {
+        maintenanceTask?.cancel()
         maintenanceTask = Task { @MainActor [weak self] in
             await self?.runMaintenanceLoop()
+        }
+    }
+
+    /// A location session keeps the process alive in background, where
+    /// watching iCloud would cost battery all day. Suspending stops the
+    /// periodic reads and holds metadata updates until the app is in front.
+    func setSuspended(_ suspended: Bool) {
+        guard suspended != isSuspended else { return }
+        isSuspended = suspended
+        guard isRunning else { return }
+        if suspended {
+            maintenanceTask?.cancel()
+            maintenanceTask = nil
+            query?.disableUpdates()
+        } else {
+            query?.enableUpdates()
+            rescan()
+            startMaintenanceLoop()
         }
     }
 
@@ -337,7 +365,7 @@ final class ICloudEntryHydrationCoordinator: NSObject {
         if notification.name == .NSMetadataQueryDidFinishGathering {
             query.disableUpdates()
             let items = query.results.compactMap { $0 as? NSMetadataItem }
-            query.enableUpdates()
+            if !isSuspended { query.enableUpdates() }
             hasGatheredMetadata = true
             enqueueMetadataItems(items)
             return

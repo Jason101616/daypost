@@ -15,6 +15,10 @@ struct DiaryAISetupView: View {
     @State private var discard: (() -> Void)?
     @State private var tested: TestedModel?
     @State private var signIn: DiaryOpenRouterSignIn?
+    @State private var signingIn: DiaryAIVendorSignIn?
+    #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+    @State private var showsChatGPT = false
+    #endif
     @State private var signInCode = ""
     @State private var signInError: String?
     @FocusState private var focus: Field?
@@ -58,6 +62,20 @@ struct DiaryAISetupView: View {
             DiaryAIQuickTestView(model: model, modelID: item.id) { tested = nil }
                 .aiSheetSize()
         }
+        .sheet(item: $signingIn) { vendor in
+            if let configuration = DiaryAIVendorSignIns.configuration(vendor) {
+                DiaryAIVendorSignInView(vendor: vendor, configuration: configuration) { _ in signingIn = nil }
+                    .aiSheetSize()
+            }
+        }
+        #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+        .sheet(isPresented: $showsChatGPT) {
+            DiaryChatGPTPlanView {
+                showsChatGPT = false
+                if offersDraft, DiaryChatGPTDrafts.selection != nil { onFinish(true) }
+            }
+        }
+        #endif
         .animation(.easeOut(duration: 0.18), value: model.step)
         .onChange(of: model.step) { _, step in
             focusFirstField(step)
@@ -190,7 +208,16 @@ struct DiaryAISetupView: View {
                             .frame(width: 38, height: 38)
                             .background(FootprintPalette.night, in: RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(provider.displayName).font(.body.weight(.semibold))
+                            HStack(spacing: 6) {
+                                Text(provider.displayName).font(.body.weight(.semibold))
+                                if provider == .anthropic {
+                                    Text("Recommended")
+                                        .font(.caption2.weight(.bold))
+                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
                             Text(provider.pickerSubtitle).font(.footnote).foregroundStyle(FootprintPalette.secondary)
                         }
                         Spacer()
@@ -205,7 +232,18 @@ struct DiaryAISetupView: View {
                 .accessibilityIdentifier("ai-setup-provider-\(provider.rawValue)")
             }
             sectionTitle("Sign in with an account")
-            ForEach(DiaryAIVendorSignIn.allCases) { vendor in vendorRow(vendor) }
+            ForEach(DiaryAIVendorSignIn.allCases) { vendor in
+                #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+                if vendor == .chatGPT {
+                    Button("Continue with ChatGPT") { showsChatGPT = true }
+                        .accessibilityIdentifier("ai-setup-chatgpt-plan")
+                } else {
+                    vendorRow(vendor)
+                }
+                #else
+                vendorRow(vendor)
+                #endif
+            }
             Text("Your provider bills your account. For a compatible relay of Anthropic or OpenAI, choose that protocol, then set a custom API base.")
                 .fixedSize(horizontal: false, vertical: true)
                 .font(.footnote)
@@ -216,20 +254,27 @@ struct DiaryAISetupView: View {
     /// Account sign-ins wait for each vendor's permission; the row says so and
     /// leads to the API key instead.
     private func vendorRow(_ vendor: DiaryAIVendorSignIn) -> some View {
-        Button {
-            if let provider = vendor.apiKeyProvider { model.choose(provider) }
+        let configured = DiaryAIVendorSignIns.configuration(vendor) != nil
+        let signedIn = configured && DiaryAIVendorSignIns.tokens.token(for: vendor) != nil
+        return Button {
+            if configured {
+                signingIn = vendor
+            } else if let provider = vendor.apiKeyProvider {
+                model.choose(provider)
+            }
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(vendor.displayName).font(.subheadline.weight(.semibold))
-                    Text(vendor.apiKeyProvider.map { "Sign-in coming soon. Use a \($0.shortName) API key" }
+                    Text(signedIn ? "Signed in" : configured ? "Sign in on \(vendor.displayName)'s page"
+                        : vendor.apiKeyProvider.map { "Sign-in coming soon. Use a \($0.shortName) API key" }
                         ?? "Sign-in coming soon")
                         .font(.footnote)
                         .foregroundStyle(FootprintPalette.secondary)
                         .multilineTextAlignment(.leading)
                 }
                 Spacer()
-                if vendor.apiKeyProvider != nil {
+                if configured || vendor.apiKeyProvider != nil {
                     Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
                 }
             }
@@ -239,7 +284,7 @@ struct DiaryAISetupView: View {
             .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
-        .disabled(vendor.apiKeyProvider == nil)
+        .disabled(!configured && vendor.apiKeyProvider == nil)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("ai-setup-vendor-\(vendor.rawValue)")
     }

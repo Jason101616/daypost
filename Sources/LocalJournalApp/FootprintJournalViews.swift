@@ -143,7 +143,7 @@ struct EditorFootprintSection: View {
                     Text((["Footprint", day.stays.count == 1 ? "1 place" : "\(day.stays.count) places"]
                         + (day.hasMeasuredDistance ? [FootprintFormat.distance(day.totalDistance)] : []))
                         .joined(separator: " · "))
-                        .font(.subheadline.weight(.black))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
                     Text("Tap to replay the day")
                         .font(.caption)

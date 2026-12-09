@@ -75,7 +75,7 @@ public struct FootprintWorkoutStore: Sendable {
             }
         }
         for trip in routes.flatMap({ $0.trips() }) {
-            let date = FootprintCalendar.dayString(for: trip.start, in: timeZone)
+            let date = FootprintCalendar.recordDayString(for: trip.start, in: timeZone)
             var day = days[date] ?? FootprintDay(date: date, timeZone: timeZone.identifier)
             day.trips.append(trip)
             day.trips.sort { $0.start < $1.start }

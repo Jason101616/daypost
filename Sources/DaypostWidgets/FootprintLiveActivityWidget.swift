@@ -8,6 +8,7 @@ struct DaypostWidgets: WidgetBundle {
     var body: some Widget {
         FootprintTodayWidget()
         FootprintLiveActivityWidget()
+        AssistantLiveActivityWidget()
         if #available(iOS 18.0, *) {
             FootprintRecordingControl()
         }
@@ -35,8 +36,8 @@ struct FootprintLiveActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack {
-                        pair("Points", "\(state.points)")
                         pair("Distance", state.distance)
+                        pair("Places", places(state))
                         pair("Height", state.height)
                         pair("Speed", state.speed)
                     }
@@ -44,9 +45,12 @@ struct FootprintLiveActivityWidget: Widget {
             } compactLeading: {
                 Image(systemName: state.isPaused ? "pause.fill" : "shoeprints.fill").foregroundStyle(gold)
             } compactTrailing: {
-                Text("\(state.points) pts").font(.caption.weight(.semibold)).monospacedDigit()
+                Text(state.distance).font(.caption.weight(.semibold)).monospacedDigit()
             } minimal: {
-                Text("\(state.points)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(gold)
+                // Only the number fits here.
+                Text(state.distance.prefix { $0 != " " })
+                    .font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(gold)
+                    .minimumScaleFactor(0.6)
             }
             .keylineTint(gold)
         }
@@ -59,6 +63,10 @@ struct FootprintLiveActivityWidget: Widget {
         }
         .frame(maxWidth: .infinity)
     }
+}
+
+private func places(_ state: FootprintActivityAttributes.ContentState) -> String {
+    state.places.map(String.init) ?? "—"
 }
 
 private func toggle(_ state: FootprintActivityAttributes.ContentState) -> some View {
@@ -83,8 +91,8 @@ private struct LockScreenTiles: View {
             }
             tile {
                 Text("Today").font(.caption.weight(.bold)).foregroundStyle(gold)
-                row("Points", "\(state.points)")
                 row("Distance", state.distance)
+                row("Places", places(state))
             }
             tile {
                 Text(state.isPaused ? "Paused" : "Live").font(.caption.weight(.bold)).foregroundStyle(gold)

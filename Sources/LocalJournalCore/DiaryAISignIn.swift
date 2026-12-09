@@ -102,20 +102,50 @@ public enum DiaryAIVendorSignIn: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The Info.plist key holding `enabled|client id|redirect URI`.
+    /// The Info.plist key holding
+    /// `enabled|client id|redirect URI|authorize or device URL|token URL|scope`.
     public var configurationKey: String { "AIVendorSignIn_\(rawValue)" }
 
     public struct Configuration: Equatable, Sendable {
+        public enum Flow: Equatable, Sendable {
+            /// The vendor's page in a browser, back to `redirectURI` with a code.
+            case browser
+            /// A code the person types on the vendor's page; the app polls.
+            case deviceCode
+        }
+
         public var clientID: String
         public var redirectURI: String
+        /// The authorize page for `browser`, the device-code endpoint for `deviceCode`.
+        public var authorizationURL: URL?
+        public var tokenURL: URL?
+        public var scope: String
+
+        /// No redirect means a device code.
+        public var flow: Flow { redirectURI.isEmpty ? .deviceCode : .browser }
+
+        public init(clientID: String, redirectURI: String, authorizationURL: URL? = nil, tokenURL: URL? = nil, scope: String = "") {
+            self.clientID = clientID
+            self.redirectURI = redirectURI
+            self.authorizationURL = authorizationURL
+            self.tokenURL = tokenURL
+            self.scope = scope
+        }
     }
 
-    /// Nil unless the flag is on and a client ID was supplied.
+    /// Nil unless the flag is on and the build supplies a client ID and the
+    /// vendor's https sign-in and token addresses. Nothing is built in.
     public func configuration(in info: [String: Any]) -> Configuration? {
         let parts = (info[configurationKey] as? String ?? "")
             .split(separator: "|", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-        guard parts.count == 3, parts[0].uppercased() == "YES", !parts[1].isEmpty else { return nil }
-        return Configuration(clientID: parts[1], redirectURI: parts[2])
+        guard parts.count >= 6, parts[0].uppercased() == "YES", !parts[1].isEmpty,
+              let authorize = URL(string: parts[3]), authorize.scheme == "https", authorize.host() != nil,
+              let token = URL(string: parts[4]), token.scheme == "https", token.host() != nil
+        else { return nil }
+        return Configuration(
+            clientID: parts[1], redirectURI: parts[2], authorizationURL: authorize, tokenURL: token,
+            scope: parts[5...].joined(separator: "|")
+        )
     }
 }

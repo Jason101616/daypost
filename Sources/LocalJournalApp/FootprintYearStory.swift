@@ -68,7 +68,9 @@ final class FootprintYearModel {
             if let region = await FootprintGeocoder.region(for: pending.coordinate) {
                 failures = 0
                 regions[pending.cell] = region
-                cache.save(regions)
+                // Added to the file: the background naming saves there too.
+                cache.add([pending.cell: region])
+                regions = cache.load().merging(regions) { _, mine in mine }
                 await compute()
             } else {
                 failures += 1
@@ -109,7 +111,7 @@ struct FootprintYearStoryView: View {
 
     @State private var state: FootprintYearModel
     @State private var page: String? = FootprintYearPage.cover.rawValue
-    @State private var sharing: FootprintShareContent?
+    @State private var poster: FootprintPosterRequest?
 
     init(year: String?, openDay: @escaping (String) -> Void) {
         self.openDay = openDay
@@ -157,7 +159,7 @@ struct FootprintYearStoryView: View {
         .foregroundStyle(.white)
         .sensoryFeedback(.selection, trigger: page)
         .task { await state.load(model: model) }
-        .sheet(item: $sharing) { FootprintShareSheet(content: $0) }
+        .sheet(item: $poster) { FootprintPosterSheet(request: $0).environment(model) }
         #if os(macOS)
         .frame(minWidth: 440, minHeight: 660)
         #endif
@@ -484,7 +486,7 @@ struct FootprintYearStoryView: View {
                 row("Cities", "\(summary.cities.count)")
                 row("Countries", "\(summary.countries.count)")
             }
-            Button { sharing = shareContent(summary) } label: {
+            Button { poster = FootprintPosterRequest(scope: .period(summary.year), style: .year) } label: {
                 Label("Share This Year", systemImage: "square.and.arrow.up")
                     .font(.body.weight(.bold))
                     .foregroundStyle(FootprintPalette.night)
@@ -494,15 +496,6 @@ struct FootprintYearStoryView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("footprint-year-share")
         }
-    }
-
-    private func shareContent(_ summary: FootprintYearSummary) -> FootprintShareContent {
-        var stats = [FootprintStat(summary.dayCount == 1 ? "day" : "days", "\(summary.dayCount)")]
-        if summary.distance > 0 { stats.append(.init("distance", FootprintFormat.distance(summary.distance))) }
-        if !summary.cities.isEmpty {
-            stats.append(.init(summary.cities.count == 1 ? "city" : "cities", "\(summary.cities.count)"))
-        }
-        return FootprintShareContent(title: "Your \(summary.year) in places", lines: summary.lines, stats: stats)
     }
 
     private func empty(_ summary: FootprintYearSummary) -> AnyView {

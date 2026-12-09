@@ -23,11 +23,6 @@ extension JournalAppModel {
         let date = FootprintRouter.dayString(forCalendarDate: day)
         let hidden = selectedEntry.sidecar.hiddenMedia
         var media = visibleDayMedia + selectedEntry.sidecar.pinnedMedia
-        // The logical day runs to 04:00, into the next calendar date.
-        if mediaLibrary.authorizationState().canRead,
-           let next = Calendar.current.date(byAdding: .day, value: 1, to: day) {
-            media += await mediaLibrary.mediaRefs(on: next)
-        }
         media.removeAll { ref in
             hidden.contains { $0.stableKey == ref.stableKey || $0.representsSameMedia(as: ref) }
         }
@@ -67,6 +62,11 @@ struct DiaryDraftSheet: View {
     @State private var attempt = 0
     @State private var addFailed = false
     @State private var showsExactText = true
+    @State private var chatGPTConsentAccount: String?
+    @State private var draftingWithChatGPT = false
+    #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+    @State private var showsChatGPT = false
+    #endif
     @Environment(\.openURL) private var openURL
 
     private enum Phase {
@@ -104,6 +104,14 @@ struct DiaryDraftSheet: View {
         #if os(macOS)
         .frame(minWidth: 480, idealWidth: 520, minHeight: 460, idealHeight: 560)
         #endif
+        #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+        .sheet(isPresented: $showsChatGPT) {
+            DiaryChatGPTPlanView {
+                showsChatGPT = false
+                attempt += 1
+            }
+        }
+        #endif
         .task(id: attempt) { await run() }
     }
 
@@ -115,7 +123,7 @@ struct DiaryDraftSheet: View {
         case let .consent(context):
             consent(context)
         case .generating:
-            waiting("Writing with \(settings.providerLabel)…")
+            waiting("Writing with \(draftingWithChatGPT ? "ChatGPT" : settings.providerLabel)…")
         case let .ready(draft):
             preview(draft)
         case let .retrying(seconds, attempt):
@@ -128,6 +136,11 @@ struct DiaryDraftSheet: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
             fixButton(for: action)
+            #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+            if draftingWithChatGPT {
+                Button("Manage ChatGPT Plan") { showsChatGPT = true }
+            }
+            #endif
         }
     }
 
@@ -167,7 +180,10 @@ struct DiaryDraftSheet: View {
     }
 
     private func consent(_ context: DiaryDraftContext) -> some View {
-        let provider = settings.providerLabel
+        let provider = draftingWithChatGPT ? "ChatGPT" : settings.providerLabel
+        let billing = draftingWithChatGPT
+            ? "OpenAI handles it under its own terms and uses your ChatGPT plan or available credits."
+            : "\(provider) handles it under its own terms and bills your account."
         let prompt = DiaryDraftPrompt.build(context: context, language: language, tone: settings.tone)
         return VStack(alignment: .leading, spacing: 12) {
             ScrollView {
@@ -180,7 +196,7 @@ struct DiaryDraftSheet: View {
                     • Photo and video times and place names. No images, file names or coordinates
                     • This entry's title and text, the date, your language and tone
 
-                    \(provider) handles it under its own terms and bills your account. Daypost has no server in between. This preview appears before your first draft with each provider.
+                    \(billing) Daypost has no server in between. This preview appears before your first draft with each connection.
                     """)
                     .fixedSize(horizontal: false, vertical: true)
                     DisclosureGroup("Exactly what will be sent for this day", isExpanded: $showsExactText) {
@@ -196,7 +212,15 @@ struct DiaryDraftSheet: View {
                 Button("Not Now") { onClose() }
                 Spacer()
                 Button("Send and Draft") {
+                    #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+                    if let account = chatGPTConsentAccount {
+                        DiaryChatGPTDrafts.setConsent(true, account: account)
+                    } else {
+                        settings.recordConsent()
+                    }
+                    #else
                     settings.recordConsent()
+                    #endif
                     Analytics.shared.log(.aiSetupStep(step: .consentAgreed))
                     attempt += 1
                 }
@@ -243,6 +267,14 @@ struct DiaryDraftSheet: View {
     /// and settings at that moment.
     private func run() async {
         addFailed = false
+        chatGPTConsentAccount = nil
+        draftingWithChatGPT = false
+        #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+        if let selection = DiaryChatGPTDrafts.selection {
+            await runChatGPT(selection)
+            return
+        }
+        #endif
         if case .setup = phase, !settings.isEnabled { return }
         phase = .preparing
         do {
@@ -280,6 +312,44 @@ struct DiaryDraftSheet: View {
         }
     }
 
+    #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+    private func runChatGPT(_ selection: DiaryChatGPTDrafts.Selection) async {
+        draftingWithChatGPT = true
+        phase = .preparing
+        do {
+            let context = try await loadContext()
+            try Task.checkCancellation()
+            guard !context.isEmpty else { throw DiaryDraftError.noData }
+            guard DiaryChatGPTDrafts.hasConsented(selection.account) else {
+                chatGPTConsentAccount = selection.account
+                phase = .consent(context)
+                return
+            }
+            phase = .generating
+            let account = try await DiaryChatGPTDrafts.accounts.ready(selection.account)
+            try Task.checkCancellation()
+            guard DiaryChatGPTDrafts.selection == selection,
+                  DiaryChatGPTDrafts.hasConsented(selection.account) else { throw CancellationError() }
+            let prompt = DiaryDraftPrompt.build(context: context, language: language, tone: settings.tone)
+            Analytics.shared.log(.aiDraftRequested)
+            let draft = try await DiaryChatGPTDrafts.plan.draft(prompt: prompt, model: selection.model, account: account)
+            try Task.checkCancellation()
+            settings.recordDraft()
+            phase = .ready(draft)
+            Analytics.shared.log(.aiDraftSucceeded)
+        } catch is CancellationError {
+            return
+        } catch {
+            Analytics.shared.log(.aiDraftFailed(errorClass: AnalyticsAIFailure(error)))
+            let message = (error as? DiaryDraftError)?.message(providerName: "ChatGPT", model: selection.model)
+                ?? (error as? DiaryChatGPTPlan.Failure)?.errorDescription
+                ?? (error as? DiaryDraftGatherError)?.errorDescription
+                ?? "ChatGPT could not finish the draft. Please try again."
+            phase = .failed(message: message, detail: nil, action: .retry)
+        }
+    }
+    #endif
+
     private func fail(_ error: DiaryDraftError, detail: String?) {
         // A rejection already says what the provider answered.
         let isRejection = if case .rejected = error { true } else { false }
@@ -311,7 +381,8 @@ struct DiaryDraftSheet: View {
                     model: settings.model,
                     apiKey: key,
                     language: language,
-                    tone: settings.tone
+                    tone: settings.tone,
+                    fallbacks: settings.fallbackRoutes()
                 )
             } catch let failure as DiaryAIFailure {
                 guard let delay = DiaryAIRetry.delay(after: failure.error, attempt: attempt) else { throw failure }

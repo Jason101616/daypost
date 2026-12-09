@@ -28,14 +28,15 @@ public enum FootprintWidgetSnapshotBuilder {
             needsAttention: needsAttention, source: settings.databaseName
         )
         let points = (try? database?.points(from: interval.start, to: interval.end)) ?? []
-        let parsed = FootprintParser.days(from: points + (ongoingStay.map { [$0] } ?? []), timeZone: timeZone, now: now)
+        // Parsed without the day files' 04:00 cut: a night is one stay here.
+        let parsed = FootprintParser.parse(points + (ongoingStay.map { [$0] } ?? []))
         snapshot.points = points.count
-        snapshot.distance = parsed.reduce(0) { $0 + $1.totalDistance }
-        snapshot.stays = parsed.reduce(0) { $0 + $1.stays.count }
-        snapshot.track = thin(parsed.flatMap(\.trips).map {
+        snapshot.distance = distance(parsed)
+        snapshot.stays = parsed.stays.count
+        snapshot.track = thin(parsed.trips.map {
             $0.drawnCoordinates.map { [$0.latitude, $0.longitude] }
         }.filter { $0.count >= 2 }, to: trackLimit)
-        snapshot.places = parsed.flatMap(\.stays).suffix(placeLimit).map {
+        snapshot.places = parsed.stays.suffix(placeLimit).map {
             [$0.center.latitude, $0.center.longitude]
         }
 
@@ -53,6 +54,10 @@ public enum FootprintWidgetSnapshotBuilder {
         return snapshot
     }
 
+    private static func distance(_ result: FootprintParser.Result) -> Double {
+        result.trips.filter { $0.source != .photo }.reduce(0) { $0 + $1.distance }
+    }
+
     private static func pastDays(
         _ count: Int, before today: Date, database: FootprintPointDatabase?, timeZone: TimeZone
     ) -> [FootprintWidgetSnapshot.Day] {
@@ -62,8 +67,7 @@ public enum FootprintWidgetSnapshotBuilder {
             let day = FootprintCalendar.dayString(for: start.addingTimeInterval(-3600), in: timeZone)
             guard let interval = FootprintCalendar.interval(ofDay: day, in: timeZone) else { break }
             let points = (try? database?.points(from: interval.start, to: interval.end)) ?? []
-            let distance = FootprintParser.days(from: points, timeZone: timeZone).reduce(0) { $0 + $1.totalDistance }
-            days.insert(.init(date: day, distance: distance), at: 0)
+            days.insert(.init(date: day, distance: distance(FootprintParser.parse(points))), at: 0)
             start = interval.start
         }
         return days

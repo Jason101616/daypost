@@ -47,41 +47,60 @@ struct FootprintBanner: View {
     }
 
     private var isError: Bool { issue == .locationOff }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let text = text
         let ink = isError ? Color(red: 0.61, green: 0.10, blue: 0.24) : FootprintPalette.noteText
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(ink)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(text.title).font(.subheadline.weight(.black))
-                Text(text.detail).font(.footnote).foregroundStyle(FootprintPalette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button(text.fix, action: fix)
-                        .font(.footnote.weight(.black))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 34)
-                        .background(isError ? ink : FootprintPalette.night, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityIdentifier("footprint-banner-fix")
-                    Button("Not Now", action: dismiss)
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(FootprintPalette.secondary)
-                        .frame(minHeight: 34)
-                        .accessibilityIdentifier("footprint-banner-dismiss")
+        // One row, so the day stays on screen; large type stacks it.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return layout {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(ink)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(text.title).font(.footnote.weight(.bold))
+                    Text(text.detail).font(.caption2).foregroundStyle(FootprintPalette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 2)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                Button(action: fix) {
+                    Text(text.fix)
+                        .font(.caption.weight(.bold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .frame(minHeight: 30)
+                        .background(isError ? ink : FootprintPalette.night, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("footprint-banner-fix")
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(FootprintPalette.secondary)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Not Now")
+                .accessibilityIdentifier("footprint-banner-dismiss")
+            }
+            .buttonStyle(.plain)
         }
-        .padding(12)
+        .padding(.leading, 10)
+        .padding(.trailing, 2)
+        .padding(.vertical, 2)
         .background(
             isError ? Color(red: 0.99, green: 0.93, blue: 0.94) : FootprintPalette.noteBackground,
-            in: RoundedRectangle(cornerRadius: 18)
+            in: RoundedRectangle(cornerRadius: 14)
         )
     }
 }
@@ -120,7 +139,7 @@ struct FootprintMessageCard: View {
                 Spacer()
                 if controller.undoable != nil {
                     Button("Undo") { Task { await controller.undo() } }
-                        .font(.footnote.weight(.black))
+                        .font(.footnote.weight(.bold))
                         .accessibilityIdentifier("footprint-undo")
                 }
                 Button("Dismiss", systemImage: "xmark") { controller.message = nil }
@@ -133,15 +152,28 @@ struct FootprintMessageCard: View {
     }
 }
 
-/// Says why a day has nothing. It never offers to build one.
+/// Says why a day has nothing, once the day has been read. It never offers to
+/// build one.
 struct FootprintEmptyDay: View {
     var controller: FootprintController
     var trace: [FootprintTraceEvent]
 
     var body: some View {
+        if controller.loadedDate == controller.date {
+            explanation
+        } else {
+            ProgressView("Loading…")
+                .font(.subheadline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("footprint-day-loading")
+        }
+    }
+
+    private var explanation: some View {
         VStack(spacing: 8) {
             Text("Nothing recorded on \(FootprintFormat.day(controller.dateValue))")
-                .font(.headline.weight(.black))
+                .font(.headline.weight(.bold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("footprint-empty-title")
             Text(reason)
@@ -191,6 +223,7 @@ struct FootprintDayScreen: View {
 
     @State private var controller = FootprintController()
     @State private var driver = FootprintReplayDriver()
+    @State private var startedReplay = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var renaming: FootprintStay?
     @State private var selectedStay: FootprintStay?
@@ -200,12 +233,21 @@ struct FootprintDayScreen: View {
     @State private var tripToDelete: FootprintTrip?
     @State private var shownJump: FootprintCoordinate?
     @State private var showingRangeCut = false
+    @State private var poster: FootprintPosterRequest?
     @State private var confirmingDelete = false
     @State private var trace: [FootprintTraceEvent] = []
 
     private var day: FootprintDay? { controller.day }
     private var zone: TimeZone { day.flatMap { TimeZone(identifier: $0.timeZone) } ?? .current }
     private var focus: FootprintStay? { day?.stays.first { $0.id == focusedID } }
+
+    /// Plays once when the screen was opened to replay and the day is there.
+    private func startRequestedReplay() {
+        guard replays, !startedReplay, day?.isReplayable == true else { return }
+        startedReplay = true
+        loadTrack()
+        driver.toggle()
+    }
 
     private func toggle(_ stay: FootprintStay) {
         driver.stop()
@@ -283,12 +325,13 @@ struct FootprintDayScreen: View {
             if let shown = controller.day, model.isLocationSurfacesEnabled {
                 Task { await inference.fill([shown]) }
             }
-            if replays, controller.day?.span != nil {
-                loadTrack()
-                driver.toggle()
-            }
+            startRequestedReplay()
         }
-        .onChange(of: trackID, initial: true) { loadTrack() }
+        .onChange(of: trackID, initial: true) {
+            loadTrack()
+            // The day may arrive after the first look, from a reload.
+            startRequestedReplay()
+        }
         .onChange(of: driver.isPlaying) {
             if driver.isPlaying, driver.progress == 0 { Analytics.shared.log(.footprintReplayPlayed) }
         }
@@ -310,6 +353,7 @@ struct FootprintDayScreen: View {
             FootprintPlaceView(controller: controller, stay: stay, zone: zone)
                 .environment(model)
         }
+        .sheet(item: $poster) { FootprintPosterSheet(request: $0).environment(model) }
         .sheet(isPresented: $showingRangeCut) {
             if let day, let span = day.span {
                 FootprintRangeCutView(day: day, span: span, zone: zone) { from, to in
@@ -349,10 +393,10 @@ struct FootprintDayScreen: View {
         HStack {
             Button { dismiss() } label: { circle("chevron.left") }
                 .accessibilityLabel("Back")
-                .accessibilityIdentifier("footprint-day-back")
+                .accessibilityIdentifier("day-back")
             Spacer()
             Text(FootprintFormat.day(controller.dateValue))
-                .font(.subheadline.weight(.black))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
@@ -360,6 +404,11 @@ struct FootprintDayScreen: View {
             Spacer()
             Menu {
                 if let day {
+                    if !day.isEmpty {
+                        Button("Share Poster…", systemImage: "square.and.arrow.up") {
+                            poster = FootprintPosterRequest(scope: .day(day.date))
+                        }
+                    }
                     if day.span != nil {
                         Button("Remove a Time Range…", systemImage: "scissors") { showingRangeCut = true }
                     }
@@ -459,7 +508,6 @@ struct FootprintDayScreen: View {
                                 }
                                 .id(row.id)
                             }
-                            if let note = afterMidnightNote(day) { noteRow(note) }
                         } else if controller.progress == nil {
                             FootprintEmptyDay(controller: controller, trace: trace)
                                 .padding(.top, 20)
@@ -524,7 +572,8 @@ struct FootprintDayScreen: View {
                         .frame(width: 9, height: 9)
                         .padding(2)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(controller.title(for: stay)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(controller.title(for: stay)).font(.subheadline.weight(.semibold)).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(subtitle(stay)).font(.caption2).foregroundStyle(FootprintPalette.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -638,7 +687,7 @@ struct FootprintDayScreen: View {
                 count == 1 ? "1 point jumps implausibly" : "\(count) points jump implausibly",
                 systemImage: "bolt.trianglebadge.exclamationmark"
             )
-            .font(.subheadline.weight(.black))
+            .font(.subheadline.weight(.bold))
             Text("At \(when.prefix(3).joined(separator: ", ")) the track leaps \(FootprintFormat.distance(jumps[0].distance)) away and back faster than 500 km/h.")
                 .font(.footnote)
             HStack {
@@ -653,21 +702,12 @@ struct FootprintDayScreen: View {
                 }
                 .accessibilityIdentifier("footprint-remove-jumps")
             }
-            .font(.footnote.weight(.black))
+            .font(.footnote.weight(.bold))
             .buttonStyle(.plain)
         }
         .foregroundStyle(FootprintPalette.noteText)
         .padding(12)
         .background(FootprintPalette.noteBackground, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func afterMidnightNote(_ day: FootprintDay) -> String? {
-        guard let trip = day.trips.last,
-              let interval = FootprintCalendar.interval(ofDay: day.date, in: zone) else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        guard !calendar.isDate(trip.end, inSameDayAs: interval.start) else { return nil }
-        return "Travel until \(FootprintFormat.time(trip.end, zone: zone)) after midnight is kept on this day."
     }
 
     private func noteRow(_ text: String) -> some View {

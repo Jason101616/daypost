@@ -103,7 +103,7 @@ public struct FootprintStay: Codable, Hashable, Identifiable, Sendable {
     public var pointCount: Int
     /// Set when a photo moved the arrival earlier than the track saw it.
     public var unadjustedArrival: Date?
-    /// True when this stay continues from before the 04:00 day boundary.
+    /// True when this stay began before the day (or day file) it is in.
     public var continuesFromPreviousDay: Bool
     public var continuesToNextDay: Bool
 
@@ -189,6 +189,11 @@ public struct FootprintTrip: Codable, Hashable, Identifiable, Sendable {
 
     public var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
 
+    /// Metres. Nothing shorter is called a flight.
+    static let shortestFlight = 100_000.0
+    /// Metres per second.
+    static let fastestOnLand = 100.0
+
     /// A line longer than recording would ever draw. Photo routes are always
     /// judged; recorded and file routes only when saved before gaps were left
     /// open, since today's simplified routes may have long straight pieces.
@@ -224,7 +229,8 @@ public struct FootprintDay: Codable, Equatable, Identifiable, Sendable {
 
     public var schemaVersion: Int
     public var parser: String
-    /// `yyyy-MM-dd` of the logical day (04:00 to 04:00).
+    /// `yyyy-MM-dd`. A saved record covers 04:00 to 04:00; a day read for
+    /// showing covers midnight to midnight.
     public var date: String
     /// Time zone identifier the day was assigned in.
     public var timeZone: String
@@ -279,7 +285,17 @@ public struct FootprintDay: Codable, Equatable, Identifiable, Sendable {
     /// photos can span weeks or oceans, so it counts as neither distance nor
     /// time on the move.
     public var totalDistance: Double { measuredTrips.reduce(0) { $0 + $1.distance } }
+    /// Long enough, and with somewhere to go, for a replay to show anything.
+    public var isReplayable: Bool {
+        (span?.duration ?? 0) > 60 && (!trips.isEmpty || stays.count > 1)
+    }
     public var movingDuration: TimeInterval { measuredTrips.reduce(0) { $0 + $1.duration } }
+    /// Straight-line legs between photos taken within a day of each other. A
+    /// guess, so it is kept apart from what was measured; legs spanning more
+    /// than a day are not travel and are left out.
+    public var estimatedDistance: Double {
+        trips.filter { $0.source == .photo && $0.duration <= 86_400 }.reduce(0) { $0 + $1.distance }
+    }
     private var measuredTrips: [FootprintTrip] { trips.filter { $0.source != .photo } }
     /// False when photos are all the day knows, so no distance can be stated.
     public var hasMeasuredDistance: Bool { strongestSource != .photo }
@@ -302,22 +318,65 @@ public struct FootprintDay: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Logical-day arithmetic. A day runs from 04:00 to the next 04:00, so a
-/// ride home after midnight stays with the evening it belongs to.
+extension FootprintDay {
+    /// The day without flights that cannot have been, which earlier versions
+    /// saved for GPS jumps and high-speed trains. A mode the user chose, and
+    /// Google's own, are left alone. For showing only; never save the result.
+    public func tidied() -> FootprintDay {
+        var day = self
+        day.trips = trips.compactMap { trip in
+            guard trip.mode == .flight, trip.confidence < 1,
+                  trip.source != .googleTimeline, trip.source != .photo else { return trip }
+            let speed = trip.distance / max(trip.duration, 1)
+            if trip.distance >= FootprintTrip.shortestFlight, speed > FootprintTrip.fastestOnLand { return trip }
+            // A jump of a few hundred metres in no time is not a journey.
+            if trip.duration < 60, trip.distance < 1_000 { return nil }
+            var other = trip
+            other.mode = speed > 55 && trip.distance >= 5_000 ? .train : .unknown
+            other.confidence = 0.4
+            return other
+        }
+        return day
+    }
+}
+
+/// Day arithmetic. A footprint day, as shown, runs from midnight to midnight
+/// in its own time zone. The day files are still cut at 04:00 ("record
+/// days"), as every version has written them; showing a day reads the files on
+/// both sides of its midnight, so nothing on disk has to be rewritten.
 public enum FootprintCalendar {
-    public static let boundaryHour = 4
+    public static let boundaryHour = 0
+    /// Where one day file ends and the next begins.
+    public static let recordBoundaryHour = 4
 
     public static func dayString(for date: Date, in timeZone: TimeZone) -> String {
+        dayString(for: date, in: timeZone, startingAt: boundaryHour)
+    }
+
+    /// The day file a moment is saved in.
+    public static func recordDayString(for date: Date, in timeZone: TimeZone) -> String {
+        dayString(for: date, in: timeZone, startingAt: recordBoundaryHour)
+    }
+
+    /// `[start, end)` of a day, honouring daylight-saving changes.
+    public static func interval(ofDay day: String, in timeZone: TimeZone) -> DateInterval? {
+        interval(ofDay: day, in: timeZone, startingAt: boundaryHour)
+    }
+
+    public static func recordInterval(ofDay day: String, in timeZone: TimeZone) -> DateInterval? {
+        interval(ofDay: day, in: timeZone, startingAt: recordBoundaryHour)
+    }
+
+    private static func dayString(for date: Date, in timeZone: TimeZone, startingAt hour: Int) -> String {
         let calendar = calendar(timeZone)
-        let shifted = calendar.component(.hour, from: date) < boundaryHour
+        let shifted = calendar.component(.hour, from: date) < hour
             ? calendar.date(byAdding: .day, value: -1, to: date) ?? date
             : date
         let parts = calendar.dateComponents([.year, .month, .day], from: shifted)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    /// `[start, end)` of a logical day, honouring daylight-saving changes.
-    public static func interval(ofDay day: String, in timeZone: TimeZone) -> DateInterval? {
+    private static func interval(ofDay day: String, in timeZone: TimeZone, startingAt hour: Int) -> DateInterval? {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         let calendar = calendar(timeZone)
@@ -325,12 +384,23 @@ public enum FootprintCalendar {
         components.year = parts[0]
         components.month = parts[1]
         components.day = parts[2]
-        components.hour = boundaryHour
+        components.hour = hour
         guard let start = calendar.date(from: components),
-              let end = calendar.date(byAdding: .day, value: 1, to: start),
-              end > start
+              let next = calendar.date(byAdding: .day, value: 1, to: start),
+              next > start
         else { return nil }
+        // Where midnight itself is skipped, each day still starts at its own
+        // first moment.
+        let end = hour == 0 ? calendar.startOfDay(for: next) : next
         return DateInterval(start: start, end: end)
+    }
+
+    /// The day string `offset` days away from `day`.
+    public static func day(_ day: String, offsetBy offset: Int) -> String? {
+        let zone = TimeZone(identifier: "UTC") ?? .current
+        let noon = interval(ofDay: day, in: zone, startingAt: 12)?.start
+        return noon.flatMap { calendar(zone).date(byAdding: .day, value: offset, to: $0) }
+            .map { dayString(for: $0, in: zone, startingAt: 0) }
     }
 
     private static func calendar(_ timeZone: TimeZone) -> Calendar {

@@ -28,7 +28,9 @@ public struct FootprintImportSummary: Equatable, Sendable {
 
     public init() {}
 
-    mutating func record(_ date: String, _ outcome: FootprintWriteOutcome?) {
+    /// `date` names the day file; `firstDay` and `lastDay` are the dates what
+    /// it holds is shown on, which can be the next one.
+    mutating func record(_ date: String, _ outcome: FootprintWriteOutcome?, holding day: FootprintDay? = nil) {
         switch outcome {
         case .written: daysWritten += 1
         case .unchanged: daysUnchanged += 1
@@ -37,8 +39,9 @@ public struct FootprintImportSummary: Equatable, Sendable {
             daysFailed += 1
             failedDates.append(date)
         }
-        firstDay = min(firstDay ?? date, date)
-        lastDay = max(lastDay ?? date, date)
+        let shown = day?.shownDates() ?? [date]
+        firstDay = ([firstDay].compactMap { $0 } + shown).min()
+        lastDay = ([lastDay].compactMap { $0 } + shown).max()
     }
 }
 
@@ -110,14 +113,14 @@ public enum FootprintImporter {
     ) throws -> FootprintImportSummary {
         guard !points.isEmpty else { throw FootprintImportError.noTimedLocations }
         try database.insert(points)
-        let dates = Set(points.map { FootprintCalendar.dayString(for: $0.time, in: timeZone) }).sorted()
+        let dates = Set(points.map { FootprintCalendar.recordDayString(for: $0.time, in: timeZone) }).sorted()
         var summary = FootprintImportSummary()
         for (index, date) in dates.enumerated() {
             try Task.checkCancellation()
             do {
                 let excluded = Set(try store.record(date)?.excludedSeconds ?? [])
                 if let day = try rebuiltDay(date, database: database, excluded: excluded, timeZone: timeZone) {
-                    summary.record(date, try store.write(day, origin: origin))
+                    summary.record(date, try store.write(day, origin: origin), holding: day)
                 }
             } catch {
                 summary.record(date, nil)
@@ -137,7 +140,7 @@ public enum FootprintImporter {
         excluded: Set<Int> = [],
         timeZone: TimeZone
     ) throws -> FootprintDay? {
-        guard let interval = FootprintCalendar.interval(ofDay: date, in: timeZone) else { return nil }
+        guard let interval = FootprintCalendar.recordInterval(ofDay: date, in: timeZone) else { return nil }
         let from = interval.start.addingTimeInterval(-12 * 3600)
         let to = interval.end.addingTimeInterval(12 * 3600)
         let points = try database.points(from: from, to: to)
@@ -157,9 +160,10 @@ public enum FootprintImporter {
         photos: [FootprintPoint] = [],
         ongoing: FootprintPoint? = nil,
         places: [FootprintFrequentPlace] = [],
+        connectDistance: Double? = nil,
         timeZone: TimeZone = .current
     ) throws -> FootprintWriteOutcome? {
-        guard let interval = FootprintCalendar.interval(ofDay: date, in: timeZone) else { return nil }
+        guard let interval = FootprintCalendar.recordInterval(ofDay: date, in: timeZone) else { return nil }
         let from = interval.start.addingTimeInterval(-12 * 3600)
         let to = interval.end.addingTimeInterval(12 * 3600)
         var extra = photos
@@ -178,7 +182,11 @@ public enum FootprintImporter {
         let points = (try database.points(from: from, to: to)
             + extra.filter { $0.source != .photo || ($0.time >= from && $0.time < to) })
             .filter { $0.time >= floor && existing?.excludedSeconds?.contains(FootprintDay.second($0.time)) != true }
-        guard var day = FootprintParser.days(from: FootprintFrequentPlace.snap(points, to: places), timeZone: timeZone)
+        var configuration = FootprintParser.Configuration()
+        if let connectDistance { configuration.connectDistance = connectDistance }
+        guard var day = FootprintParser.days(
+            from: FootprintFrequentPlace.snap(points, to: places), timeZone: timeZone, configuration: configuration
+        )
             .first(where: { $0.date == date }) else { return nil }
         if let existing, existing.deletedAt == nil {
             // Imported history for hours the recording did not see survives.
@@ -197,8 +205,8 @@ public enum FootprintImporter {
         return try store.write(day, origin: .recording)
     }
 
-    /// Re-reads a day from this device's fixes after some were removed or
-    /// put back. Days without fixes here are left as they are.
+    /// Re-reads a shown day's files from this device's fixes after some were
+    /// removed or put back. Days without fixes here are left as they are.
     public static func refreshAfterEdit(
         _ date: String,
         database: FootprintPointDatabase,
@@ -206,7 +214,20 @@ public enum FootprintImporter {
         places: [FootprintFrequentPlace] = [],
         timeZone: TimeZone = .current
     ) throws {
-        guard let interval = FootprintCalendar.interval(ofDay: date, in: timeZone) else { return }
+        // Its small hours are saved in the file of the day before.
+        for file in [FootprintCalendar.day(date, offsetBy: -1), date].compactMap({ $0 }) {
+            try refreshFile(file, database: database, store: store, places: places, timeZone: timeZone)
+        }
+    }
+
+    private static func refreshFile(
+        _ date: String,
+        database: FootprintPointDatabase,
+        store: FootprintStore,
+        places: [FootprintFrequentPlace],
+        timeZone: TimeZone
+    ) throws {
+        guard let interval = FootprintCalendar.recordInterval(ofDay: date, in: timeZone) else { return }
         let own = try database.points(from: interval.start, to: interval.end)
         if own.contains(where: { $0.source == .recorded }) {
             try rebuildRecordedDay(date, database: database, store: store, places: places, timeZone: timeZone)
@@ -232,9 +253,9 @@ public enum FootprintImporter {
             // A day that would not change is not worth opening for writing.
             if let old = known[day.date],
                case let (nil, outcome) = FootprintStore.apply(day, over: old, origin: origin) {
-                summary.record(day.date, outcome)
+                summary.record(day.date, outcome, holding: day)
             } else {
-                summary.record(day.date, try? store.write(day, origin: origin))
+                summary.record(day.date, try? store.write(day, origin: origin), holding: day)
             }
             progress?(index + 1, days.count)
         }

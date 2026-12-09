@@ -44,11 +44,32 @@ SOFTWARE.
 - GNU General Public License, version 3 (see `LICENSE`)
 - Portions of Daypost are derived from it: `ThirdParty/OpenMinis/`. What was
   ported and changed is listed in `ThirdParty/OpenMinis/UPSTREAM.md`.
+- Built into the iOS and macOS apps: AI drafts and Trips reach providers
+  through the ported clients. The app says so under Settings > About
+  ("Portions derived from OpenMinis (GPL-3.0)", with a link to the project).
 
 ## SwiftAnthropic
 
 - https://github.com/jamesrochabrun/SwiftAnthropic, version 2.2.0
 - MIT License (as stated by the project's README)
+- Built into the iOS and macOS apps as a dependency of the OpenMinis port.
+
+## swift-cmark
+
+- https://github.com/swiftlang/swift-cmark, version 0.9.0
+- BSD-2-Clause (cmark-gfm), as stated in the project's COPYING
+- Built into the iOS and macOS apps as the Markdown parser of the OpenMinis port.
+
+## SwiftMath
+
+- https://github.com/mgriebling/SwiftMath, version 1.7.3 (pinned exactly)
+- Copyright (c) 2023 Computer Inspirations. MIT License (the project's `LICENSE`)
+- Bundles OpenType math fonts under their own licences, shipped beside them in
+  `mathFonts.bundle`: the GUST Font License (`GUST-FONT-LICENSE.txt`, Latin
+  Modern Math and TeX Gyre Termes Math) and the SIL Open Font License 1.1
+  (`OFL.txt`, the others).
+- Built into the iOS and macOS apps as a dependency of the OpenMinis port: it
+  typesets LaTeX in Assistant replies on the device.
 
 ## TelemetryDeck Swift SDK
 

@@ -98,14 +98,20 @@ struct FootprintHomeMap: View {
     var showsPhotos = false
     /// Bumped to centre on the device.
     var recenter = 0
+    /// A place to move to, such as a search result; `count` repeats a jump.
+    var jump: (to: FootprintCoordinate, count: Int)? = nil
+    @AppStorage(FootprintStyle.colorKey) private var trackColor = 0
+    @AppStorage(FootprintStyle.widthKey) private var trackWidth = 6.0
+    @AppStorage(FootprintStyle.opacityKey) private var trackOpacity = 1.0
+    @AppStorage(FootprintStyle.mapKey) private var mapKind = FootprintStyle.Map.muted
     var openEntry: (JournalEntry) -> Void = { _ in }
     /// The stay the map is zoomed to, with the words of its callout.
     var focus: FootprintStay? = nil
     var focusLabel = ""
     var openDetails: (FootprintStay) -> Void = { _ in }
-    /// Stretches nobody recorded, drawn dashed.
+    /// Stretches nobody recorded, drawn lighter.
     var inferred: [(leg: FootprintLeg, route: FootprintInferredRoute)] = []
-    /// Dashed lines of the days in a range view.
+    /// The unrecorded lines of the days in a range view, drawn lighter.
     var inferredLines: [[FootprintCoordinate]] = []
     /// Range views only.
     var showsHeat = false
@@ -145,7 +151,7 @@ struct FootprintHomeMap: View {
             if let day { dayContent(day) }
             ForEach(Array(inferredLines.enumerated()), id: \.offset) { _, line in
                 MapPolyline(coordinates: line.map(\.mapCoordinate))
-                    .stroke(Trail.colors[1].opacity(0.55), style: Self.dashes(2))
+                    .stroke(Trail.colors[1].opacity(0.4), style: Self.route(2))
             }
             ForEach(inferred, id: \.leg.id) { item in
                 inferredContent(item.leg, item.route)
@@ -153,7 +159,11 @@ struct FootprintHomeMap: View {
             if let lifetime {
                 ForEach(Array(lifetime.lines.enumerated()), id: \.offset) { index, line in
                     MapPolyline(coordinates: line.map(\.mapCoordinate))
-                        .stroke(Trail.colors[index % Trail.colors.count].opacity(0.75), lineWidth: 2.5)
+                        .stroke(
+                            (FootprintStyle.colors[safe: trackColor] ?? Trail.colors[index % Trail.colors.count])
+                                .opacity(0.75 * trackOpacity),
+                            lineWidth: max(1.5, trackWidth * 0.42)
+                        )
                 }
                 ForEach(Array(lifetime.places.enumerated()), id: \.offset) { _, place in
                     Annotation("", coordinate: place.mapCoordinate) {
@@ -190,8 +200,16 @@ struct FootprintHomeMap: View {
             }
         }
         // Zoomed to a place, the neighbours' names help to recognise it.
-        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: focus == nil ? .excludingAll : .all))
-        .environment(\.colorScheme, .dark)
+        .mapStyle(mapKind.style(places: focus != nil))
+        .environment(\.colorScheme, mapKind.scheme)
+        .onChange(of: jump?.count) {
+            guard let jump else { return }
+            withAnimation(.smooth(duration: 0.8)) {
+                camera = .region(MKCoordinateRegion(
+                    center: jump.to.mapCoordinate, latitudinalMeters: 1_500, longitudinalMeters: 1_500
+                ))
+            }
+        }
         .onTapGesture { deselect() }
         .onChange(of: focus?.id) { frame() }
         .safeAreaPadding(.top, topInset)
@@ -213,7 +231,7 @@ struct FootprintHomeMap: View {
     private func inferredContent(_ leg: FootprintLeg, _ route: FootprintInferredRoute) -> some MapContent {
         if route.coordinates.count >= 2 {
             MapPolyline(coordinates: route.coordinates.map(\.mapCoordinate))
-                .stroke(Trail.colors[0].opacity(0.85), style: Self.dashes(4))
+                .stroke(Trail.colors[0].opacity(0.55), style: Self.isFlight(route.coordinates) ? Self.flight : Self.route(4))
         }
         if route.isArc, let middle = FootprintPath.point(along: route.coordinates, fraction: 0.5) {
             Annotation("", coordinate: middle.mapCoordinate) {
@@ -227,18 +245,52 @@ struct FootprintHomeMap: View {
         }
     }
 
-    private static func dashes(_ width: CGFloat) -> StrokeStyle {
-        StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: [width * 2, width * 2])
+    /// One hop too long to have been travelled on the ground.
+    private static func isFlight(_ line: [FootprintCoordinate]) -> Bool {
+        zip(line, line.dropFirst()).contains { $0.distance(to: $1) > 250_000 }
+    }
+
+    private static var flight: StrokeStyle {
+        StrokeStyle(lineWidth: 3, lineCap: .round, dash: [8, 8])
+    }
+
+    /// A dashed great-circle arc marked with a plane, never a solid road-like line.
+    @MapContentBuilder
+    private func flightContent(_ from: FootprintCoordinate, _ to: FootprintCoordinate) -> some MapContent {
+        let arc = FootprintInferredRoute.arc(from: from, to: to).coordinates
+        MapPolyline(coordinates: arc.map(\.mapCoordinate))
+            .stroke(Trail.colors[0].opacity(0.8), style: Self.flight)
+        if let middle = FootprintPath.point(along: arc, fraction: 0.5) {
+            Annotation("Flight", coordinate: middle.mapCoordinate) {
+                Image(systemName: "airplane")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(FootprintPalette.night.opacity(0.85), in: Circle())
+            }
+        }
     }
 
     @MapContentBuilder
     private func dayContent(_ day: FootprintDay) -> some MapContent {
+        // What joins the routes to each other and to the places.
+        ForEach(Array(FootprintReplayTrack.joins(day: day, estimated: inferred).enumerated()), id: \.offset) { _, line in
+            if Self.isFlight(line) {
+                flightContent(line[0], line[line.count - 1])
+            } else {
+                MapPolyline(coordinates: line.map(\.mapCoordinate))
+                    .stroke(Trail.colors[0].opacity(0.55), style: Self.route(4))
+            }
+        }
         ForEach(Array(day.trips.enumerated()), id: \.element.id) { index, trip in
             let parts = FootprintPath.split(trip.drawnCoordinates, at: fraction(index: index, count: day.trips.count))
             let played = parts.played.isEmpty && parts.rest.isEmpty ? trip.drawnCoordinates : parts.played
-            if played.count >= 2 {
+            if trip.mode == .flight || Self.isFlight(trip.drawnCoordinates), let from = trip.drawnCoordinates.first,
+               let to = trip.drawnCoordinates.last {
+                flightContent(from, to)
+            } else if played.count >= 2 {
                 MapPolyline(coordinates: played.map(\.mapCoordinate))
-                    .stroke(Trail.gradient, style: Self.route(6))
+                    .stroke(FootprintStyle.shape(trackColor).opacity(trackOpacity), style: Self.route(trackWidth))
             }
         }
         ForEach(Array(day.stays.enumerated()), id: \.element.id) { index, stay in
@@ -393,7 +445,7 @@ struct FootprintPlaceView: View {
                         .padding(10)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(controller.title(for: stay)).font(.title2.weight(.black))
+                    Text(controller.title(for: stay)).font(.title3.weight(.bold))
                     if stay.source == .photo {
                         Text("Built from photo times and places").font(.footnote)
                             .foregroundStyle(FootprintPalette.secondary)
@@ -450,7 +502,7 @@ struct FootprintPlaceView: View {
     private func tile(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(FootprintPalette.secondary)
-            Text(value).font(.headline.weight(.black)).monospacedDigit()
+            Text(value).font(.headline.weight(.bold)).monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -459,7 +511,7 @@ struct FootprintPlaceView: View {
 
     private var photoGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Photos from this stay").font(.subheadline.weight(.black))
+            Text("Photos from this stay").font(.subheadline.weight(.bold))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
                 ForEach(Array(photos.prefix(8))) { ref in
                     Color.clear

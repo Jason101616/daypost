@@ -9,6 +9,12 @@ final class DiaryDraftTests: XCTestCase {
     private let home = FootprintCoordinate(latitude: 35.0000, longitude: 135.7600)
     private let market = FootprintCoordinate(latitude: 35.0100, longitude: 135.7600)
 
+    override func setUp() {
+        super.setUp()
+        // Drafts and extractions leave through the OpenMinis bridge.
+        DiaryDraftService.bridgeProtocolClasses = [StubProtocol.self]
+    }
+
     override func tearDown() {
         StubProtocol.handler = nil
         super.tearDown()
@@ -55,7 +61,7 @@ final class DiaryDraftTests: XCTestCase {
                 photo("2026-11-18T09:10:00", "a"),
                 photo("2026-11-18T09:20:00", "b"),
                 photo("2026-11-18T09:20:00", "b"),
-                photo("2026-11-18T03:00:00", "before-boundary"),
+                photo("2026-11-17T23:00:00", "before-boundary"),
             ],
             title: "Market day",
             existingText: "Bought pickles.",

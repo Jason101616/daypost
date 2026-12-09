@@ -9,3 +9,11 @@
 "Switch ${applicationName} recording mode" = "Switch ${applicationName} recording mode";
 "Show today's footprint in ${applicationName}" = "Show today's footprint in ${applicationName}";
 "Show my ${applicationName} footprint" = "Show my ${applicationName} footprint";
+"Ask ${applicationName}" = "Ask ${applicationName}";
+"Ask the ${applicationName} Assistant" = "Ask the ${applicationName} Assistant";
+"New ${applicationName} chat" = "New ${applicationName} chat";
+"Send a prompt to ${applicationName}" = "Send a prompt to ${applicationName}";
+"Send to the ${applicationName} Assistant" = "Send to the ${applicationName} Assistant";
+"List ${applicationName} chats" = "List ${applicationName} chats";
+"Show ${applicationName} chats" = "Show ${applicationName} chats";
+"Open a ${applicationName} chat" = "Open a ${applicationName} chat";

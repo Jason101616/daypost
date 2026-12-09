@@ -347,11 +347,8 @@ final class FootprintRecorder: NSObject {
             case .balanced: kCLLocationAccuracyNearestTenMeters
             case .precise: kCLLocationAccuracyBest
             }
-            manager.distanceFilter = switch detail {
-            case .placesOnly: 100
-            case .balanced: 20
-            case .precise: kCLDistanceFilterNone
-            }
+            // The next fix brings the speed; start dense.
+            applyDistanceFilter(speed: nil)
             // With the indicator shown, a filtered stream is not suspended.
             manager.showsBackgroundLocationIndicator = true
             manager.startUpdatingLocation()
@@ -366,6 +363,13 @@ final class FootprintRecorder: NSObject {
         trace("updates-\(wanted.rawValue)")
         // No more fixes will arrive to carry the end of this stretch out.
         if wasMoving { publish(now: true) }
+    }
+
+    /// Faster travel asks for fewer callbacks.
+    private func applyDistanceFilter(speed: Double?) {
+        let wanted = FootprintRecorderEngine.distanceFilter(engine.detail, speed: speed) ?? kCLDistanceFilterNone
+        guard let manager, manager.distanceFilter != wanted else { return }
+        manager.distanceFilter = wanted
     }
 
     static func refreshPositionIfPossible() { shared.refreshPosition() }
@@ -480,6 +484,7 @@ final class FootprintRecorder: NSObject {
         applyDetail()
         let phase = engine.phase
         perform(engine.handle(.fix(point), at: Date()))
+        if updates == .moving { applyDistanceFilter(speed: point.speed) }
         // The fix that shows the device leaving is kept too.
         guard engine.phase != phase || engine.keeps(point, after: lastSaved) else { return }
         store([point])
@@ -572,16 +577,19 @@ final class FootprintRecorder: NSObject {
     }
 
     /// Today so far, from this device's fixes alone, as the day view reads them.
-    func todayTotals() async -> (points: Int, distance: Double) {
+    func todayTotals() async -> (places: Int, distance: Double) {
         openDatabase()
         guard let database,
               let interval = FootprintCalendar.interval(
                   ofDay: FootprintCalendar.dayString(for: Date(), in: .current), in: .current
               ) else { return (0, 0) }
+        // Where the phone has been resting counts as a place too.
+        let ongoing = ongoingStayPoint
         return await Task.detached(priority: .utility) {
             let points = (try? database.points(from: interval.start, to: interval.end)) ?? []
-            let days = FootprintParser.days(from: points, timeZone: .current)
-            return (points.count, days.reduce(0) { $0 + $1.totalDistance })
+            let result = FootprintParser.parse(points + (ongoing.map { [$0] } ?? []))
+            let distance = result.trips.filter { $0.source != .photo }.reduce(0) { $0 + $1.distance }
+            return (result.stays.count, distance)
         }.value
     }
 

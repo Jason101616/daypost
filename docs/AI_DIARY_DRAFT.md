@@ -11,8 +11,8 @@ off until the user sets it up. No Daypost server is involved.
 2. **Provider**: Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, Kimi
    (Moonshot platform), or another OpenAI-compatible server. OpenRouter also
    offers its own sign-in (OAuth PKCE, copy-and-paste code). Account sign-ins
-   for other vendors are listed as "coming soon" (see below). Anthropic and OpenAI accept an optional custom API
-   base (relays), with "Add /v1 automatically"; OpenAI-style addresses can use
+   are described below. Anthropic and OpenAI accept an optional custom API base
+   (relays), with "Add /v1 automatically". OpenAI-style addresses can use
    Chat Completions or Responses.
 3. **Key**: checked with the provider on Continue and saved only if accepted.
    Quota and connection failures may "Continue anyway"; a refused key never can.
@@ -27,13 +27,24 @@ and Remove key and consent.
 
 ## Account sign-ins
 
-Claude, ChatGPT, Google, GitHub Copilot, Antigravity, xAI and Kimi account
-sign-ins need each vendor's permission. Their docs offer third-party apps none
-(xAI and Kimi document API keys only). Each is off unless
-`Config/AIVendors.xcconfig` (untracked; see the `.example`) supplies a client ID
-the vendor issued to Daypost. **The sign-in flows themselves are not built yet**,
-so the rows say "coming soon" whatever the configuration. Never use another
-app's client ID.
+On the `LocalJournal-macOS-Local` build, open **Me › AI Diary Draft › ChatGPT
+Plan**, choose **Continue with ChatGPT**, and authorize Daypost in your browser.
+Choose a model, then select **Use for Diary Drafts**. Daypost uses OpenAI's
+[ChatGPT plan authorization](https://developers.openai.com/siwc/token-sharing-open-source)
+for eligible local installations. The authorization returns to a temporary
+loopback listener. Accounts are stored in the local Keychain. The app lists
+models with the selected account and requires consent before sending a diary
+draft to OpenAI. This connection is available for diary drafts in the local
+macOS build.
+
+Anthropic supports [Linked billing](https://platform.claude.com/docs/en/manage-claude/oauth-apps/overview)
+for eligible Claude Console organizations. It requires a registered OAuth app
+and an authenticated back end. Claude subscriptions cannot be linked, so the
+Claude provider in Daypost uses the user's Anthropic API key.
+
+Other vendor sign-in rows use browser PKCE or device authorization when the
+build's `Config/AIVendors.xcconfig` provides a client issued to Daypost. They
+default to "Sign-in coming soon" and show the API key flow where available.
 
 ## Model lists
 
@@ -88,10 +99,8 @@ Trips' guide import uses the same connection and has its own preview and consent
 - Anthropic requests for Sonnet 5.5 and Opus 5.5 to Anthropic's own address opt
   into its server-side refusal fallback (`fallbacks: "default"`).
 - macOS builds need `com.apple.security.network.client`.
-- No SDKs. The app does not use the ported package in `ThirdParty/OpenMinis/`
-  yet.
-- Not offered: account sign-in (OAuth), several accounts per provider, model
-  groups.
+- No SDKs. Requests go through the ported package in `ThirdParty/OpenMinis/`
+  (GPL-3.0; see `UPSTREAM.md` there).
 
 ## Test builds
 
@@ -100,7 +109,7 @@ script, with keys in memory (see `DiaryAISetupChecker`).
 
 ## What a privacy policy needs to say
 
-- The feature is optional and off until the user sets it up with their own key.
+- The feature is optional and off until the user configures a provider or enables an eligible ChatGPT plan connection.
 - The list under "What is sent", including that place names can be street
   addresses and that entry text may be sensitive or mention other people.
 - Data goes directly from the device to the chosen provider (Anthropic, OpenAI,

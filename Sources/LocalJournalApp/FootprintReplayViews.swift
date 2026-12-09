@@ -23,6 +23,9 @@ final class FootprintReplayDriver {
     @ObservationIgnored private(set) var frames = 0
     @ObservationIgnored private(set) var slowFrames = 0
     @ObservationIgnored private var last: CFTimeInterval?
+    @ObservationIgnored private var resting: TimeInterval = 0
+    /// Long enough for the camera to ease the rest of the way.
+    private static let settleTime: TimeInterval = 1.5
     #if os(iOS)
     @ObservationIgnored private var link: CADisplayLink?
     #else
@@ -31,7 +34,10 @@ final class FootprintReplayDriver {
 
     func load(_ track: FootprintReplayTrack) {
         self.track = track
-        if isActive { publish() }
+        if isActive {
+            publish()
+            start()
+        }
     }
 
     func toggle() {
@@ -61,6 +67,10 @@ final class FootprintReplayDriver {
         progress = 1
         activeID = nil
         clock = nil
+        endClock()
+    }
+
+    private func endClock() {
         #if os(iOS)
         link?.invalidate()
         #else
@@ -71,6 +81,7 @@ final class FootprintReplayDriver {
     }
 
     private func start() {
+        resting = 0
         guard link == nil else { return }
         last = nil
         #if os(iOS)
@@ -100,6 +111,10 @@ final class FootprintReplayDriver {
             publish()
         }
         if let sample = track.sample(progress) { onFrame?(sample, min(step, 0.1)) }
+        if !isPlaying {
+            resting += min(step, 0.1)
+            if resting >= Self.settleTime { endClock() }
+        }
     }
 
     private func publish() {
@@ -217,9 +232,11 @@ struct FootprintReplayMap: UIViewRepresentable {
             let changed = sample.segment != segment
             sinceDraw += step
             // Routes behind the marker fill in; ahead of it they stay faint.
-            if changed || sinceDraw >= 1.0 / 20 {
+            // The piece under the marker grows with it, thirty times a second:
+            // any lag stays hidden under the marker.
+            if changed || sinceDraw >= 1.0 / 30 {
                 sinceDraw = 0
-                for (index, renderer) in played {
+                for (index, renderer) in played where changed || index == sample.segment {
                     let end: CGFloat = index < sample.segment ? 1 : index > sample.segment ? 0 : sample.fraction
                     if renderer.strokeEnd != end {
                         renderer.strokeEnd = end
@@ -273,9 +290,10 @@ struct FootprintReplayMap: UIViewRepresentable {
             renderer.lineCap = .round
             renderer.lineJoin = .round
             renderer.lineWidth = info.isPlayed ? 5 : 3
+            // An estimated piece is the same unbroken line, only lighter.
             renderer.strokeColor = info.isPlayed
-                ? UIColor(Trail.colors[0]) : UIColor(red: 0.36, green: 0.41, blue: 0.70, alpha: 0.9)
-            if item.isEstimated { renderer.lineDashPattern = [8, 8] }
+                ? UIColor(Trail.colors[0]).withAlphaComponent(item.isEstimated ? 0.6 : 1)
+                : UIColor(red: 0.36, green: 0.41, blue: 0.70, alpha: item.isEstimated ? 0.55 : 0.9)
             if info.isPlayed {
                 renderer.strokeEnd = 0
                 played[info.segment] = renderer
@@ -325,7 +343,7 @@ struct FootprintReplayBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(driver.isPlaying ? "Pause replay" : "Replay day")
-            .accessibilityIdentifier("footprint-play")
+            .accessibilityIdentifier("replay-play")
             Slider(value: Binding(get: { driver.progress }, set: { value in
                 began()
                 driver.scrub(to: value)
@@ -334,13 +352,13 @@ struct FootprintReplayBar: View {
             .accessibilityLabel("Time of day")
             .accessibilityIdentifier("footprint-scrubber")
             Text(FootprintFormat.time(driver.clock ?? end, zone: zone))
-                .font(.footnote.weight(.black))
+                .font(.footnote.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .accessibilityIdentifier("footprint-scrub-time")
             Button { driver.speed = driver.speed == 4 ? 1 : driver.speed * 2 } label: {
                 Text("\(driver.speed)×")
-                    .font(.footnote.weight(.black))
+                    .font(.footnote.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(FootprintPalette.gold)
                     .frame(minWidth: 30, minHeight: 40)

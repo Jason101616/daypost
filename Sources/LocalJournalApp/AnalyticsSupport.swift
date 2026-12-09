@@ -164,9 +164,16 @@ struct AnalyticsPrivacyRows: View {
     @State private var didReset = false
 
     var body: some View {
-        Toggle(isOn: $preference.isOn) {
+        // A build without analytics sends nothing, so the switch shows off and
+        // can't be turned on; the saved preference is left untouched.
+        let transmits = Analytics.shared.transmits
+        Toggle(isOn: Binding(
+            get: { transmits && preference.isOn },
+            set: { if transmits { preference.isOn = $0 } }
+        )) {
             Label("Share anonymous usage stats", systemImage: "chart.bar")
         }
+        .disabled(!transmits)
         .accessibilityIdentifier("settings-analytics")
         Text(Analytics.shared.transmits
             ? "Which features get used, plus basic app and device details. Never your entries, photos, places, routes or AI keys."

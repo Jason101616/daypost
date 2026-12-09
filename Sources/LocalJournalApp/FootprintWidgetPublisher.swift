@@ -6,8 +6,8 @@ import UIKit
 import WidgetKit
 
 /// Writes today's snapshot to the App Group and asks the widgets to redraw:
-/// at most once a minute while fixes arrive, at once when the user changes
-/// something.
+/// at most once a minute in front and once a quarter hour in background while
+/// fixes arrive, at once when the user changes something.
 @available(iOS 18.0, *)
 @MainActor
 final class FootprintWidgetPublisher {
@@ -18,10 +18,15 @@ final class FootprintWidgetPublisher {
     private var writing: Task<Void, Never>?
     private var again = false
     private var rereadWeek = false
+    private var reloadControls = false
 
     func refresh(now immediately: Bool = false, rereadingWeek: Bool = false) {
-        guard let store, throttle.admit(at: Date(), immediately: immediately) else { return }
+        let spacing = UIApplication.shared.applicationState == .background
+            ? FootprintSnapshotThrottle.backgroundWidgetSpacing : FootprintSnapshotThrottle.spacing
+        guard let store, throttle.admit(at: Date(), spacing: spacing, immediately: immediately) else { return }
         rereadWeek = rereadWeek || rereadingWeek
+        // The control shows only on or off, which new fixes never change.
+        reloadControls = reloadControls || immediately
         guard writing == nil else {
             // What changed during a write goes out straight after it.
             again = true
@@ -79,7 +84,10 @@ final class FootprintWidgetPublisher {
             return
         }
         WidgetCenter.shared.reloadAllTimelines()
-        ControlCenter.shared.reloadAllControls()
+        if reloadControls {
+            reloadControls = false
+            ControlCenter.shared.reloadAllControls()
+        }
     }
 
     /// The streets under today's track. The widget draws the track itself.

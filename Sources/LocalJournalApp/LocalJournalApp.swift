@@ -828,6 +828,7 @@ final class LocalJournalApp: NSObject, NSApplicationDelegate {
             AppDeviceIdentityAdapter.configureCore()
             AnalyticsBootstrap.install()
             MediaPlaceholderSyncBootstrap.installIfAvailable()
+            AssistantChatSyncBootstrap.startIfAvailable()
             AppJournalPreferences().sanitizeLegacyJournalRootIfNeeded()
             let rootView = ContentView()
                 .environment(self.model)
@@ -925,6 +926,8 @@ private final class LocalJournalMacLaunchViewController: NSViewController {
 
 @main
 struct LocalJournalApp: App {
+    /// Home Screen quick actions (upstream's AppDelegate + QuickActionRouter).
+    @UIApplicationDelegateAdaptor(AssistantAppDelegate.self) private var assistantDelegate
     init() {
         InstalledLaunchPerformanceProbe.shared.start()
         AppDeviceIdentityAdapter.configureCore()
@@ -941,6 +944,7 @@ struct LocalJournalApp: App {
             exit(exitCode)
         }
         MediaPlaceholderSyncBootstrap.installIfAvailable()
+        AssistantChatSyncBootstrap.startIfAvailable()
     }
 
     var body: some Scene {
@@ -1122,6 +1126,7 @@ private enum LocalJournalIOSLaunchMode {
 private struct LocalJournalIOSLaunchGate: View {
     var launchMode: LocalJournalIOSLaunchMode
     @State private var shouldStartApp = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -1136,6 +1141,9 @@ private struct LocalJournalIOSLaunchGate: View {
             }
         }
         .animation(.easeOut(duration: 0.16), value: shouldStartApp)
+        // Face ID lock (OpenMinis's app lock), off unless turned on.
+        .overlay { DaypostLockOverlay() }
+        .onChange(of: scenePhase) { _, phase in DaypostLock.shared.scenePhaseChanged(phase) }
         .task {
             // Paint a real first frame before JournalAppModel touches iCloud,
             // defaults, or Photos-adjacent state.

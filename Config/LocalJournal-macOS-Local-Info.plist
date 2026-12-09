@@ -57,6 +57,8 @@
 	<string>$(DAYPOST_BUNDLE_ID_PREFIX)</string>
 	<key>DaypostICloudContainer</key>
 	<string>$(DAYPOST_ICLOUD_CONTAINER)</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>When you ask the Assistant, LocalJournal Local reads your calendar to answer, and adds an event only after you confirm it. What it reads goes to your own AI provider.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>LocalJournal Local may open external media folders you choose.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
@@ -64,9 +66,11 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>LocalJournal Local reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.</string>
+	<string>LocalJournal Local reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud. If you ask the Assistant, it looks at the photos it needs and sends small copies to your own AI provider.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>When you ask the Assistant, LocalJournal Local reads your reminders to answer, and adds one only after you confirm it. What it reads goes to your own AI provider.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>LocalJournal Local can index media from an external SSD folder you choose.</string>
 	<key>UTImportedTypeDeclarations</key>

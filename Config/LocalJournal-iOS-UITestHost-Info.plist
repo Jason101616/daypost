@@ -49,6 +49,17 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>daypost</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>DaypostAppGroup</key>
@@ -65,6 +76,8 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Daypost uses Face ID only when you turn on its lock, to open the app or a locked Assistant chat.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.</string>
 	<key>NSHealthUpdateUsageDescription</key>
@@ -78,8 +91,12 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Daypost listens only while you dictate to the Assistant. Speech is recognized on this iPhone and the audio never leaves it.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Daypost turns your dictation, and audio files you ask the Assistant to transcribe, into text, on this iPhone only.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

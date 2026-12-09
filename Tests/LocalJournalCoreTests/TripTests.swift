@@ -7,6 +7,12 @@ import XCTest
 final class TripTests: XCTestCase {
     private var root: URL!
 
+    override func setUp() {
+        super.setUp()
+        // Drafts and extractions leave through the OpenMinis bridge.
+        DiaryDraftService.bridgeProtocolClasses = [TripStubProtocol.self]
+    }
+
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("trips-\(UUID().uuidString)", isDirectory: true)
@@ -198,6 +204,25 @@ final class TripTests: XCTestCase {
         XCTAssertEqual(flight.transportMode, .flight)
         XCTAssertEqual(flight.destination, "New Chitose")
         XCTAssertEqual(arranged.days[1].places[0].nights, 2)
+    }
+
+    func testTripQuestionsSendNamesAndNothingMorePrecise() throws {
+        var asked = actualsTrip()
+        var secret = stop("booked", 35.123456)
+        secret.notes = "door code 4411"
+        secret.reference = "NH 55"
+        secret.address = "1-2-3 Private Street"
+        asked.addToPlan([secret])
+        let request = try TripExtractionRequest.ask("Too full?", about: asked, language: "en")
+        XCTAssertTrue(request.user.contains("Day 1 (2026-12-01): market; temple; moved"))
+        XCTAssertTrue(request.user.contains("Not on a day yet: booked"))
+        for hidden in ["35.1", "135.7", "4411", "NH 55", "Private Street"] {
+            XCTAssertFalse(request.user.contains(hidden), hidden)
+        }
+        XCTAssertThrowsError(try TripExtractionRequest.ask("  ", about: asked, language: "en"))
+        let answer = try TripExtraction.parse(#"{"reply":"Day 1 is fine.","days":[]}"#)
+        XCTAssertEqual(answer.reply, "Day 1 is fine.")
+        XCTAssertEqual(answer.placeCount, 0)
     }
 
     func testTripPlanRequestCarriesOnlyTheBrief() throws {

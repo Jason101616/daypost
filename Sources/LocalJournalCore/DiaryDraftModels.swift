@@ -39,7 +39,7 @@ public enum DiaryAIProvider: String, CaseIterable, Identifiable, Sendable {
 
     public var pickerSubtitle: String {
         switch self {
-        case .anthropic: "Claude, and Anthropic-compatible services"
+        case .anthropic: "Claude Sonnet 5.5, Opus 5.5 and Haiku 5.5 with an API key"
         case .openAI: "GPT, and OpenAI-compatible vendors"
         case .gemini: "Gemini models from Google AI Studio"
         case .openRouter: "Claude, GPT, Gemini, Llama and more with one key"
@@ -176,7 +176,7 @@ public struct DiaryDraftContext: Equatable, Sendable {
         }
     }
 
-    /// `yyyy-MM-dd` of the logical day (04:00 to 04:00).
+    /// `yyyy-MM-dd`, midnight to midnight.
     public var date: String
     public var timeZone: TimeZone
     public var stays: [Stay]

@@ -1430,6 +1430,18 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["me-journals"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["settings-done"].exists)
         attachScreenshot(named: "shell-me", in: app)
+        let copyright = app.staticTexts["settings-about-copyright"]
+        for _ in 0..<8 where !copyright.isHittable { app.swipeUp() }
+        XCTAssertTrue(copyright.isHittable)
+        XCTAssertEqual(copyright.label, "© 2026 Daypost")
+        let version = app.staticTexts["me-about-version"].label
+        XCTAssertNotNil(
+            version.range(of: #"^Version \d+(\.\d+)* \(\d+\)$"#, options: .regularExpression), version
+        )
+        for link in ["discord", "source", "website"] {
+            XCTAssertTrue(app.descendants(matching: .any)["settings-about-\(link)"].firstMatch.exists, link)
+        }
+        attachScreenshot(named: "shell-me-about", in: app)
         app.buttons["mobile-tab-journals"].tap()
         XCTAssertTrue(app.buttons["mobile-header-more-menu"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["mobile-add-button"].exists)
@@ -1607,41 +1619,38 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         app.buttons["mobile-tab-trips"].tap()
         XCTAssertTrue(app.buttons["trips-import"].waitForExistence(timeout: 8))
         app.buttons["trips-import"].tap()
-        let textTab = app.buttons["trip-import-text"]
-        XCTAssertTrue(textTab.waitForExistence(timeout: 8))
-        textTab.tap()
-        let editor = app.textViews["trip-import-text-field"]
-        XCTAssertTrue(editor.waitForExistence(timeout: 8))
-        editor.tap()
-        editor.typeText("Day 1 Kiyomizu-dera then Yasaka. Day 2 a soba shop.")
-        attachScreenshot(named: "trip-import-source", in: app)
-        app.buttons["trip-import-find"].tap()
+        let field = identifiedElement("trip-chat-field", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        attachScreenshot(named: "chat-welcome", in: app)
+        field.tap()
+        field.typeText("Day 1 Kiyomizu-dera then Yasaka. Day 2 a soba shop.")
+        app.buttons["trip-chat-send"].tap()
         XCTAssertTrue(app.staticTexts["trip-import-consent-title"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["trip-import-request"].exists)
-        attachScreenshot(named: "trip-import-consent", in: app)
+        attachScreenshot(named: "chat-consent", in: app)
         app.buttons["trip-import-consent"].tap()
-        XCTAssertTrue(app.staticTexts["trip-import-found"].waitForExistence(timeout: 10))
+        let card = app.buttons["trip-chat-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        attachScreenshot(named: "chat-answer", in: app)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["trip-import-found"].waitForExistence(timeout: 8))
         let ticks = app.buttons.matching(identifier: "trip-import-tick")
         XCTAssertEqual(ticks.count, 3)
         XCTAssertEqual(ticks.element(boundBy: 2).value as? String, "Not ticked")
         ticks.element(boundBy: 1).tap()
         XCTAssertEqual(ticks.element(boundBy: 1).value as? String, "Not ticked")
-        attachScreenshot(named: "trip-import-ticks", in: app)
-        app.buttons["trip-import-build"].tap()
-        let save = app.buttons["trip-import-save"]
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
-        attachScreenshot(named: "trip-import-route", in: app)
-        save.tap()
+        attachScreenshot(named: "chat-review", in: app)
+        app.buttons["trip-import-new-plan"].tap()
         let stop = app.buttons.matching(identifier: "trip-stop")
         XCTAssertTrue(stop.firstMatch.waitForExistence(timeout: 10))
         XCTAssertEqual(stop.count, 1)
-        attachScreenshot(named: "trip-import-saved", in: app)
+        attachScreenshot(named: "chat-new-plan", in: app)
     }
 
     @MainActor
-    func testTripsPlanWithAIThenSaveToPlanAndSavedPlaces() throws {
+    func testTripsPlanWithAIThenAskAndSavePlaces() throws {
         let reply = """
-        {"title":"Plan","city":"Kyoto","days":[{"title":"East","places":[\
+        {"title":"Plan","city":"Kyoto","reply":"Both are close together.","days":[{"title":"East","places":[\
         {"name":"Kiyomizu-dera","confidence":1},{"name":"Yasaka Shrine","confidence":1}]}]}
         """
         let app = launchApp(additionalEnvironment: [
@@ -1658,7 +1667,10 @@ final class LocalJournalMobileFlowTests: XCTestCase {
             XCTAssertTrue(app.textFields["trip-form-title"].waitForExistence(timeout: 8))
             app.buttons["trip-create-next"].tap()
             app.buttons["trip-create-ai"].tap()
-            XCTAssertTrue(app.staticTexts["trip-import-found"].waitForExistence(timeout: 10))
+            let card = app.buttons["trip-chat-card"]
+            XCTAssertTrue(card.waitForExistence(timeout: 10))
+            card.tap()
+            XCTAssertTrue(app.staticTexts["trip-import-found"].waitForExistence(timeout: 8))
         }
         app.buttons["mobile-tab-trips"].tap()
         XCTAssertTrue(app.buttons["trips-new"].waitForExistence(timeout: 8))
@@ -1668,14 +1680,28 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         app.buttons["trip-import-select-all"].tap()
         XCTAssertEqual(count.label, "0 of 2 selected")
         app.buttons["trip-import-select-all"].tap()
-        attachScreenshot(named: "trips-review", in: app)
+        app.buttons["trip-import-new-plan"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "trip-stop").element(boundBy: 1).waitForExistence(timeout: 10))
+
+        // Asking about the plan: places it already holds arrive unticked.
+        app.buttons["trip-ask"].tap()
+        let field = identifiedElement("trip-chat-field", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("Is day one too full?")
+        app.buttons["trip-chat-send"].tap()
+        XCTAssertTrue(app.staticTexts["trip-chat-reply"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "chat-ask", in: app)
+        app.buttons["trip-chat-card"].tap()
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertEqual(count.label, "0 of 2 selected")
+        app.buttons["trip-import-select-all"].tap()
         app.buttons["trip-import-pool"].tap()
-        let poolChip = app.buttons["trip-day-pool"]
-        XCTAssertTrue(poolChip.waitForExistence(timeout: 10))
-        poolChip.tap()
-        XCTAssertTrue(app.buttons["trip-pool-stop"].firstMatch.waitForExistence(timeout: 8))
-        XCTAssertEqual(app.buttons.matching(identifier: "trip-pool-stop").count, 2)
-        attachScreenshot(named: "trips-pool", in: app)
+        let pool = app.buttons["trip-day-pool"]
+        XCTAssertTrue(pool.waitForExistence(timeout: 10))
+        let waiting = expectation(for: NSPredicate(format: "label == %@", "Ideas · 2"), evaluatedWith: pool)
+        wait(for: [waiting], timeout: 10)
+
         app.buttons["trip-back"].tap()
         XCTAssertTrue(app.buttons["trips-new"].waitForExistence(timeout: 8))
         plan()
@@ -1685,7 +1711,6 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["trip-create-ai"].waitForNonExistence(timeout: 8), "the create sheet stayed open")
         let reachable = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: saved)
         wait(for: [reachable], timeout: 8)
-        attachScreenshot(named: "trips-after-save", in: app)
         saved.tap()
         XCTAssertTrue(app.buttons["trip-saved-menu"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons.matching(identifier: "trip-saved-menu").count, 2)
@@ -1700,14 +1725,17 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         app.buttons["trips-import"].tap()
         XCTAssertTrue(app.staticTexts["trip-import-no-ai"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["trip-import-connect"].exists)
-        attachScreenshot(named: "trip-import-no-ai", in: app)
+        attachScreenshot(named: "chat-no-ai", in: app)
         app.buttons["trip-import-manual"].tap()
         let list = app.textViews["trip-import-manual-field"]
         XCTAssertTrue(list.waitForExistence(timeout: 8))
         list.tap()
         list.typeText("Gion\nDay 2\nArashiyama")
         app.buttons["trip-import-match"].tap()
-        XCTAssertTrue(app.staticTexts["trip-import-found"].waitForExistence(timeout: 10))
+        let card = app.buttons["trip-chat-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        XCTAssertTrue(app.staticTexts["trip-import-found"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons.matching(identifier: "trip-import-tick").count, 2)
     }
 
@@ -2072,14 +2100,16 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         app.buttons["footprint-day-actions"].tap()
         app.buttons["Restore Removed Parts"].tap()
         XCTAssertTrue(trip.waitForExistence(timeout: 8))
-        app.buttons["footprint-day-back"].tap()
+        app.buttons["day-back"].tap()
 
         let overview = app.buttons["footprint-overview"]
         XCTAssertTrue(overview.waitForExistence(timeout: 8))
         overview.tap()
         XCTAssertTrue(app.buttons["footprint-overview-done"].waitForExistence(timeout: 8))
-        let city = app.buttons["footprint-region-Kyoto"]
+        // All time and the year both list it.
+        let city = app.buttons["footprint-region-Kyoto"].firstMatch
         XCTAssertTrue(city.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.descendants(matching: .any)["footprint-overview-position"].firstMatch.label.hasPrefix("1 of "))
         Thread.sleep(forTimeInterval: 3)
         attachScreenshot(named: "footprint-overview", in: app)
         city.tap()
@@ -2088,6 +2118,73 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         day.tap()
         XCTAssertTrue(app.buttons["footprint-status"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["footprint-overview-done"].exists)
+    }
+
+    @MainActor
+    func testFootprintOverviewPagesALongHistory() throws {
+        let app = launchApp(additionalEnvironment: [
+            "LOCALJOURNAL_UI_TEST_FOOTPRINT_TRACK": "1",
+            "LOCALJOURNAL_UI_TEST_FOOTPRINT_HISTORY": "2600",
+        ])
+        openFootprintFromMore(in: app)
+        // Today's walk arrives only once the history has been written.
+        XCTAssertTrue(app.buttons["footprint-open-day"].waitForExistence(timeout: 300))
+        let overview = app.buttons["footprint-overview"]
+        XCTAssertTrue(overview.waitForExistence(timeout: 8))
+        overview.tap()
+        let position = app.descendants(matching: .any)["footprint-overview-position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 30))
+        let days = app.descendants(matching: .any)["footprint-overview-days"].firstMatch
+        XCTAssertTrue(days.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertEqual(days.label.filter(\.isNumber), "2601", days.label)
+        attachScreenshot(named: "overview-all-time", in: app)
+        let first = app.descendants(matching: .any)["overview-card-all"].firstMatch
+        first.swipeLeft()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(position.label.hasPrefix("2 of "), position.label)
+        attachScreenshot(named: "overview-this-year", in: app)
+        app.swipeLeft()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(position.label.hasPrefix("3 of "), position.label)
+        // A whole year: its own days, and its own places counted.
+        let year = Calendar.current.component(.year, from: Date()) - 1
+        let card = app.descendants(matching: .any)["overview-card-\(year)"].firstMatch
+        XCTAssertTrue(card.exists)
+        let counted = card.descendants(matching: .any)["footprint-overview-days"].firstMatch
+        XCTAssertTrue(["365 days", "366 days"].contains(counted.label), counted.label)
+        XCTAssertNotEqual(card.buttons["footprint-overview-cities"].label, "0 cities")
+        attachScreenshot(named: "overview-last-year", in: app)
+        // A sideways swipe over the map turns the cards as well; it never pans it.
+        XCTAssertTrue(app.descendants(matching: .any)["overview-pager"].firstMatch.exists)
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.22))
+        upper.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.22)))
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(position.label.hasPrefix("4 of "), position.label)
+        attachScreenshot(named: "overview-map-swiped", in: app)
+        // Opened again, it is there at once.
+        app.buttons["footprint-overview-done"].tap()
+        XCTAssertTrue(overview.waitForExistence(timeout: 8))
+        overview.tap()
+        XCTAssertTrue(position.waitForExistence(timeout: 3))
+    }
+
+    /// Frame pacing over a long history while the app pages by itself, with
+    /// no queries from here in the way.
+    @MainActor
+    func testFootprintOverviewPacing() throws {
+        let app = launchApp(additionalEnvironment: [
+            "LOCALJOURNAL_UI_TEST_FOOTPRINT_TRACK": "1",
+            "LOCALJOURNAL_UI_TEST_FOOTPRINT_HISTORY": "2600",
+            "LOCALJOURNAL_UI_TEST_AUTOPAGE": "1",
+        ])
+        openFootprintFromMore(in: app)
+        XCTAssertTrue(app.buttons["footprint-open-day"].waitForExistence(timeout: 300))
+        app.buttons["footprint-overview"].tap()
+        Thread.sleep(forTimeInterval: 45)
+        let pacing = app.staticTexts["footprint-overview-pacing"]
+        XCTAssertTrue(pacing.label.hasPrefix("paged:"), pacing.label)
+        print("OVERVIEW-PACING \(pacing.label)")
     }
 
     /// Frame pacing as the replay map itself counted it.
@@ -2127,10 +2224,58 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         }
         XCTAssertFalse(next.isEnabled)
         app.buttons["footprint-year-share"].tap()
-        XCTAssertTrue(app.buttons["footprint-share-close"].waitForExistence(timeout: 8))
-        app.buttons["footprint-share-close"].tap()
+        assertPosterRendered(in: app, named: "poster-year")
+        app.buttons["footprint-poster-close"].tap()
         app.buttons["footprint-year-close"].tap()
         XCTAssertTrue(summary.waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    func testFootprintSharePoster() throws {
+        let app = launchApp(additionalEnvironment: [
+            "LOCALJOURNAL_UI_TEST_FOOTPRINT_TRACK": "1",
+            "LOCALJOURNAL_UI_TEST_POSTER_PHOTOS": "1",
+        ])
+        openFootprintFromMore(in: app)
+        let openDay = app.buttons["footprint-open-day"]
+        XCTAssertTrue(openDay.waitForExistence(timeout: 30))
+        openDay.tap()
+        let actions = app.buttons["footprint-day-actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 20))
+        actions.tap()
+        app.buttons["Share Poster…"].tap()
+        // Both stays are where the day began or slept, so trimming is on show.
+        assertPosterRendered(in: app, named: "poster-route-trimmed")
+        let privacy = app.switches["footprint-poster-privacy"]
+        privacy.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        assertPosterRendered(in: app, named: "poster-route")
+        app.segmentedControls.buttons["Photos"].tap()
+        assertPosterRendered(in: app, named: "poster-photos")
+        let names = app.switches["footprint-poster-names"]
+        names.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.segmentedControls.buttons["Year"].tap()
+        assertPosterRendered(in: app, named: "poster-year-unnamed")
+        privacy.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        names.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.buttons["footprint-poster-close"].tap()
+        app.buttons["day-back"].tap()
+        app.buttons["footprint-overview"].tap()
+        let share = app.buttons["footprint-overview-share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 8))
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: share)
+        wait(for: [enabled], timeout: 20)
+        share.tap()
+        assertPosterRendered(in: app, named: "poster-overview")
+    }
+
+    @MainActor
+    private func assertPosterRendered(in app: XCUIApplication, named name: String) {
+        // The share button is live only once the picture matches the choices.
+        let share = app.buttons["footprint-poster-share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 30), name)
+        let preview = app.descendants(matching: .any)["footprint-poster-preview"].firstMatch
+        XCTAssertEqual(preview.label, "Poster preview, 1080 by 1920")
+        attachScreenshot(named: name, in: app)
     }
 
     @MainActor
@@ -2144,7 +2289,7 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         let map = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "1 estimated route")).firstMatch
         XCTAssertTrue(map.waitForExistence(timeout: 8))
-        app.buttons["footprint-play"].tap()
+        app.buttons["replay-play"].tap()
         Thread.sleep(forTimeInterval: 8)
         attachScreenshot(named: "footprint-estimated-replay", in: app)
         printReplayPacing(in: app, day: "photo")
@@ -2170,6 +2315,61 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         attachScreenshot(named: "today-editor", in: app)
         print("CLOSE-FRAME \(done.frame)")
         XCTAssertGreaterThan(done.frame.minY, 45, "the header stays below the status bar")
+    }
+
+    /// How many fixes were recorded means nothing to the person who walked.
+    @MainActor
+    private func assertNoPointCounts(in app: XCUIApplication) {
+        let counts = NSPredicate(format: "label CONTAINS[c] 'track point' OR label ENDSWITH[c] ' pts'")
+        XCTAssertEqual(app.descendants(matching: .any).matching(counts).count, 0)
+    }
+
+    @MainActor
+    func testFootprintMapModeRailCarouselAndStyle() throws {
+        let app = launchApp(additionalEnvironment: ["LOCALJOURNAL_UI_TEST_FOOTPRINT_TRACK": "1"])
+        openFootprintFromMore(in: app)
+        XCTAssertTrue(app.buttons["footprint-open-day"].waitForExistence(timeout: 30))
+        // The panel's ▶ opens the day already playing, with its scrubber.
+        app.buttons["footprint-replay"].tap()
+        let play = app.buttons["replay-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 12))
+        XCTAssertTrue(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label == %@", "Pause replay"), object: play
+            )], timeout: 6) == .completed, play.label
+        )
+        attachScreenshot(named: "footprint-panel-replay", in: app)
+        app.buttons["day-back"].tap()
+        XCTAssertTrue(app.buttons["footprint-open-day"].waitForExistence(timeout: 12))
+        app.buttons["footprint-map-mode"].tap()
+        for id in ["footprint-rail-loc", "footprint-rail-style", "footprint-rail-search", "footprint-rail-info",
+                   "footprint-carousel-custom", "footprint-carousel-today", "footprint-carousel-yesterday"] {
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 8), id)
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["footprint-map-stats"].firstMatch.exists)
+        Thread.sleep(forTimeInterval: 3)
+        assertNoPointCounts(in: app)
+        attachScreenshot(named: "footprint-map-mode", in: app)
+        app.buttons["footprint-rail-style"].tap()
+        let red = app.buttons["footprint-style-color-1"]
+        XCTAssertTrue(red.waitForExistence(timeout: 8))
+        red.tap()
+        XCTAssertTrue(red.isSelected)
+        Thread.sleep(forTimeInterval: 2)
+        attachScreenshot(named: "footprint-style", in: app)
+        app.buttons["footprint-style-color-0"].tap()
+        app.buttons["footprint-style-done"].tap()
+        let yesterday = app.buttons["footprint-carousel-yesterday"]
+        XCTAssertTrue(yesterday.waitForExistence(timeout: 8))
+        yesterday.tap()
+        expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: yesterday)
+        waitForExpectations(timeout: 8)
+        app.buttons["footprint-carousel-today"].tap()
+        app.buttons["footprint-rail-info"].tap()
+        XCTAssertTrue(app.buttons["footprint-info-done"].waitForExistence(timeout: 8))
+        app.buttons["footprint-info-done"].tap()
+        app.buttons["footprint-map-exit"].tap()
+        XCTAssertTrue(app.buttons["footprint-open-day"].waitForExistence(timeout: 8))
     }
 
     @MainActor
@@ -2240,20 +2440,36 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["footprint-message"].waitForNonExistence(timeout: 14))
         Thread.sleep(forTimeInterval: 4)
         attachScreenshot(named: "footprint-home", in: app)
+        assertNoPointCounts(in: app)
         // The seeded walk shows by hour, with its stays over the map.
         XCTAssertTrue(app.descendants(matching: .any)["footprint-hourly"].firstMatch.exists)
         XCTAssertTrue(app.buttons["footprint-stay-chips"].exists)
+        // The panel's Share is the poster, with its trimming on.
         app.buttons["footprint-share"].tap()
-        XCTAssertTrue(app.buttons["footprint-share-close"].waitForExistence(timeout: 8))
-        Thread.sleep(forTimeInterval: 2)
-        attachScreenshot(named: "footprint-share", in: app)
-        app.buttons["footprint-share-close"].tap()
+        assertPosterRendered(in: app, named: "footprint-share")
+        XCTAssertEqual(app.switches["footprint-poster-privacy"].value as? String, "1")
+        app.buttons["footprint-poster-close"].tap()
+        // A day chip opens its own date, not a neighbour's.
+        let twoDaysAgo = Calendar.current.date(byAdding: .day, value: -2, to: Date())!
+        let keyFormat = DateFormatter()
+        keyFormat.dateFormat = "yyyy-MM-dd"
+        let key = keyFormat.string(from: twoDaysAgo)
+        let chip = app.buttons["day-chip-\(key)"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 8), key)
+        chip.tap()
+        let chosen = twoDaysAgo.formatted(.dateTime.weekday(.abbreviated))
+        XCTAssertTrue(chip.label.hasPrefix(chosen), chip.label)
+        XCTAssertTrue(NSPredicate(format: "isSelected == true").evaluate(with: chip))
+        app.buttons["day-chip-\(keyFormat.string(from: Date()))"].tap()
         let week = app.buttons["footprint-scope-week"]
         XCTAssertTrue(week.waitForExistence(timeout: 8))
         week.tap()
         XCTAssertTrue(app.buttons["footprint-open-overview"].waitForExistence(timeout: 12))
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(named: "footprint-week", in: app)
+        app.buttons["footprint-share"].tap()
+        assertPosterRendered(in: app, named: "footprint-share-week")
+        app.buttons["footprint-poster-close"].tap()
         app.buttons["footprint-scope-all"].tap()
         Thread.sleep(forTimeInterval: 3)
         attachScreenshot(named: "footprint-all-time", in: app)
@@ -2277,7 +2493,7 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         let firstStay = app.buttons["footprint-stay-1"]
         XCTAssertTrue(firstStay.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["footprint-stay-2"].exists)
-        app.buttons["footprint-play"].tap()
+        app.buttons["replay-play"].tap()
         Thread.sleep(forTimeInterval: 9)
         attachScreenshot(named: "footprint-replaying", in: app)
         printReplayPacing(in: app, day: "recorded")
@@ -2309,7 +2525,7 @@ final class LocalJournalMobileFlowTests: XCTestCase {
 
         // Writing starts on Today; the day view only shows the day.
         XCTAssertFalse(app.buttons["footprint-write-entry"].exists)
-        app.buttons["footprint-day-back"].tap()
+        app.buttons["day-back"].tap()
         app.buttons["mobile-tab-today"].tap()
         let todayWrite = app.buttons["today-write"]
         XCTAssertTrue(todayWrite.waitForExistence(timeout: 8))
@@ -2333,7 +2549,10 @@ final class LocalJournalMobileFlowTests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 12))
             row.tap()
         }
+        XCTAssertTrue(close.waitForExistence(timeout: 12))
+        // The seeded walk is on today's date at any hour.
         XCTAssertTrue(app.buttons["editor-footprint-strip"].waitForExistence(timeout: 12))
+        // Let the editor finish opening before closing it.
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(named: "editor-footprint", in: app)
         close.tap()
@@ -2368,7 +2587,7 @@ final class LocalJournalMobileFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["footprint-empty-title"].waitForExistence(timeout: 8))
         XCTAssertFalse(firstStay.exists)
         XCTAssertFalse(app.buttons["Build from Photos"].exists)
-        app.buttons["footprint-day-back"].tap()
+        app.buttons["day-back"].tap()
         XCTAssertTrue(app.staticTexts["footprint-empty-title"].waitForExistence(timeout: 8))
         Thread.sleep(forTimeInterval: 2)
         attachScreenshot(named: "footprint-empty", in: app)

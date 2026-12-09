@@ -35,7 +35,7 @@ enum TripScreenshotReader {
 /// the last step.
 @MainActor
 @Observable
-final class TripImportModel {
+final class TripImportModel: Identifiable {
     enum Source: String, CaseIterable, Hashable {
         case link, screenshots, text
 
@@ -49,7 +49,7 @@ final class TripImportModel {
     }
 
     enum Step: Equatable {
-        case source, consent, manual, working, ticks, route
+        case source, consent, manual, working, ticks
     }
 
     enum Problem: Equatable {
@@ -130,7 +130,6 @@ final class TripImportModel {
     var city: String
     var title = ""
     var startDay = 0
-    var isOneDay = false
     private(set) var startDate: String?
     @ObservationIgnored private var sourceURL: String?
     var days: [Day] = []
@@ -144,14 +143,20 @@ final class TripImportModel {
 
     /// Set when AI plans a new trip instead of reading a guide.
     let brief: TripBrief?
+    /// Set when this asks about the target trip.
+    let question: String?
+    private(set) var reply = ""
+    private(set) var seconds: Int?
+    @ObservationIgnored private var started = Date()
     static let maxScreenshots = 6
     let target: Trip?
     @ObservationIgnored private var task: Task<Void, Never>?
     private var settings: DiaryAISettings { .shared }
 
-    init(target: Trip?, initialText: String?, brief: TripBrief? = nil) {
+    init(target: Trip?, initialText: String?, brief: TripBrief? = nil, question: String? = nil) {
         self.target = target
         self.brief = brief
+        self.question = question
         city = brief?.city ?? target?.city ?? ""
         title = brief?.title ?? ""
         cityCenter = target?.cityCoordinate
@@ -174,7 +179,7 @@ final class TripImportModel {
     }
 
     var hasInput: Bool {
-        if brief != nil { return true }
+        if brief != nil || question != nil { return true }
         return switch source {
         case .link: !linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .screenshots: !screenshots.isEmpty
@@ -200,7 +205,7 @@ final class TripImportModel {
     func back() {
         task?.cancel()
         problem = nil
-        step = step == .route ? .ticks : .source
+        step = .source
     }
 
     func cancel() { task?.cancel() }
@@ -209,15 +214,21 @@ final class TripImportModel {
 
     /// Reads the guide, then asks before the first send to a provider.
     func findPlaces() {
-        Analytics.shared.log(.tripImportStarted(kind: AnalyticsTripImportKind(source)))
+        if purpose == .importGuide { Analytics.shared.log(.tripImportStarted(kind: AnalyticsTripImportKind(source))) }
+        started = Date()
         run { [self] in
             let language = Locale.preferredLanguages.first ?? "en"
             let request: TripExtractionRequest
-            if let brief {
+            if let question, let target {
+                request = try TripExtractionRequest.ask(question, about: target, language: language)
+                jobs = aiJobs
+                step = .working
+            } else if let brief {
                 request = try TripExtractionRequest.plan(
                     city: brief.city, days: brief.dayCount, preferences: brief.wishes, language: language
                 )
                 jobs = aiJobs
+                step = .working
             } else {
                 let text = try await gather(jobsAfter: aiJobs.map { ($0.title, $0.place) })
                 request = try TripExtractionRequest.build(guide: text, city: city, language: language)
@@ -231,14 +242,86 @@ final class TripImportModel {
         }
     }
 
-    private var purpose: TripAIPurpose { brief == nil ? .importGuide : .plan }
+    private var purpose: TripAIPurpose {
+        if question != nil { return .ask }
+        return brief == nil ? .importGuide : .plan
+    }
 
     private var aiJobs: [Job] {
         let account = "your \(settings.providerLabel) account"
         return [
-            Job(id: 0, title: brief == nil ? "Pick out places, days and bookings" : "Plan the days", place: account),
+            Job(id: 0, title: aiJobTitle, place: account),
             Job(id: 1, title: "Match them on Apple Maps", place: "Apple"),
         ]
+    }
+
+    private var aiJobTitle: String {
+        switch purpose {
+        case .importGuide: "Pick out places, days and bookings"
+        case .plan: "Plan the days"
+        case .ask: "Answer from the plan"
+        }
+    }
+
+    // MARK: Words for the conversation
+
+    /// What was sent, as the sender's side of the conversation.
+    var userText: String {
+        if let question { return question }
+        if let brief {
+            let days = brief.dayCount == 1 ? "1 day" : "\(brief.dayCount) days"
+            return (["Plan \(days) in \(brief.city)"] + brief.wishes).joined(separator: " · ")
+        }
+        switch source {
+        case .link: return "Pick out the places\n\(linkText.trimmingCharacters(in: .whitespacesAndNewlines))"
+        case .screenshots where screenshots.isEmpty: return "List places myself"
+        case .screenshots:
+            return "Pick out the places from \(screenshots.count == 1 ? "1 screenshot" : "\(screenshots.count) screenshots")"
+        case .text: return "Pick out the places\n\(pastedText.prefix(240))"
+        }
+    }
+
+    var sourceSymbol: String {
+        if question != nil { return "sparkles" }
+        if brief != nil { return "wand.and.stars" }
+        return switch source {
+        case .link: "link"
+        case .screenshots: "photo.on.rectangle"
+        case .text: "text.alignleft"
+        }
+    }
+
+    var sourceLine: String {
+        if question != nil { return "Suggested by AI" }
+        if brief != nil { return "Planned by AI" }
+        return switch source {
+        case .link: TripLinkReader.link(in: linkText)?.host() ?? "From a link"
+        case .screenshots: screenshots.isEmpty ? "Your list" : "From screenshots"
+        case .text: "From text"
+        }
+    }
+
+    var cardTitle: String { title.isEmpty ? sourceLine : title }
+
+    var workingTitle: String {
+        if question != nil { return "Thinking about your plan…" }
+        if brief != nil { return "Planning your trip…" }
+        return switch source {
+        case .link: "Reading the link…"
+        case .screenshots: "Reading the screenshots…"
+        case .text: "Reading the text…"
+        }
+    }
+
+    var doneTitle: String {
+        seconds.map { $0 < 1 ? "Done" : "Done in \($0) s" } ?? "Done"
+    }
+
+    /// For the note shown before a first send.
+    var neverSent: String {
+        question == nil
+            ? "no pictures, no journal entries, no location"
+            : "no coordinates, addresses, notes, booking numbers, journal entries or location"
     }
 
     private var needsConsent: Bool {
@@ -254,6 +337,7 @@ final class TripImportModel {
     func agreeAndSend() {
         guard let request else { return }
         settings.recordConsent(to: purpose)
+        started = Date()
         run { [self] in
             jobs = aiJobs
             step = .working
@@ -264,6 +348,7 @@ final class TripImportModel {
     /// Without AI: the guide's text, to be cut down to one place per line.
     func startManualList() {
         Analytics.shared.log(.tripImportStarted(kind: AnalyticsTripImportKind(source)))
+        started = Date()
         run { [self] in
             manualText = hasInput ? try await gather(jobsAfter: []) : ""
             step = .manual
@@ -375,8 +460,8 @@ final class TripImportModel {
         mark(job, .running)
         let extraction = try await reply(to: request)
         try Task.checkCancellation()
-        let dayCount = extraction.days.count == 1 ? "1 day" : "\(extraction.days.count) days"
-        jobs[job].title = "Found \(extraction.placeCount) places, \(dayCount)"
+        jobs[job].title = question != nil ? "Answered"
+            : "Found \(extraction.placeCount == 1 ? "1 place" : "\(extraction.placeCount) places")"
         mark(job, .done)
         try await match(extraction, job: job + 1)
     }
@@ -388,14 +473,15 @@ final class TripImportModel {
         if TripNetwork.shared.isOffline { throw Problems(problem: .offline) }
         return try await DiaryDraftService().extractPlaces(
             request, provider: settings.provider, baseURL: settings.baseURL, apiFormat: settings.apiFormat,
-            model: settings.model, apiKey: settings.activeKey ?? ""
+            model: settings.model, apiKey: settings.activeKey ?? "",
+            fallbacks: settings.fallbackRoutes(for: purpose)
         )
     }
 
     private func match(_ read: TripExtraction, job: Int) async throws {
         mark(job, .running)
+        reply = read.reply
         if city.trimmingCharacters(in: .whitespaces).isEmpty { city = read.city }
-        if title.isEmpty { title = read.title.isEmpty ? city : read.title }
         if cityCenter == nil || city != target?.city { cityCenter = await TripPlaceSearch.cityCenter(city) }
         // Dated bookings go onto their own days.
         startDate = brief?.startDate ?? target?.startDate ?? (target == nil ? read.earliestDate : nil)
@@ -429,8 +515,19 @@ final class TripImportModel {
         if jobs.indices.contains(job) { jobs[job].title = "Matched \(matched) of \(total) on Apple Maps" }
         mark(job, .done)
         days = result
+        if title.isEmpty {
+            // A guide with days keeps its own name; a list of spots is named
+            // after where they are.
+            title = result.count > 1 && !read.title.isEmpty
+                ? read.title
+                : Trip.title(
+                    areas: result.flatMap(\.items).compactMap { $0.candidate?.area },
+                    fallback: city.isEmpty ? read.title : city
+                )
+        }
+        seconds = Int(Date().timeIntervalSince(started))
         step = .ticks
-        Analytics.shared.log(.tripImportSucceeded(kind: AnalyticsTripImportKind(source)))
+        if purpose == .importGuide { Analytics.shared.log(.tripImportSucceeded(kind: AnalyticsTripImportKind(source))) }
     }
 
     private func lookUp(
@@ -486,14 +583,17 @@ final class TripImportModel {
         }
     }
 
-    func buildRoute() { step = .route }
+    /// For adding a single suggestion.
+    func keepOnly(_ id: UUID) {
+        selectAll(false)
+        toggle(id)
+    }
 
     private var chosenStops: [TripStop] { days.flatMap { $0.items.filter(\.isOn).map(\.stop) } }
 
     /// The ticked places as days. Days left without any are dropped unless
     /// dates hold them in place.
     private var chosenDays: [TripDay] {
-        if isOneDay { return [TripDay(stops: chosenStops)] }
         let all = days.map { TripDay(title: $0.title, stops: $0.items.filter(\.isOn).map(\.stop)) }
         return startDate == nil ? all.filter { !$0.stops.isEmpty } : all
     }
@@ -506,13 +606,22 @@ final class TripImportModel {
     private func emptyTrip(dayCount: Int) -> Trip {
         Trip(
             title: tripName, city: city, cityCoordinate: cityCenter, startDate: startDate,
-            days: (0..<min(max(1, dayCount), Trip.maxDays)).map { _ in TripDay() }
+            days: (0..<min(max(0, dayCount), Trip.maxDays)).map { _ in TripDay() }
         )
     }
+
+    /// A plan made by AI, dated bookings or a guide of several days arrive on
+    /// days; a list of spots arrives as ideas.
+    private var keepsDays: Bool { brief != nil || startDate != nil || days.count > 1 }
 
     var preview: Trip {
         if var trip = target {
             trip.insert(chosenDays, startingAt: startDay)
+            return trip
+        }
+        guard keepsDays else {
+            var trip = emptyTrip(dayCount: 0)
+            trip.addToPlan(chosenStops)
             return trip
         }
         let chosen = chosenDays
@@ -540,7 +649,7 @@ final class TripImportModel {
             let saved = await TripLibrary.shared.update(target.id) { $0.addToPlan(stops) }
             return saved ? target.id : nil
         }
-        var trip = emptyTrip(dayCount: brief?.dayCount ?? 1)
+        var trip = emptyTrip(dayCount: brief?.dayCount ?? 0)
         trip.addToPlan(stops)
         return await TripLibrary.shared.create(trip) ? trip.id : nil
     }

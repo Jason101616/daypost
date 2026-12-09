@@ -10,6 +10,8 @@ enum FootprintPalette {
     static let night = Color(red: 0.106, green: 0.129, blue: 0.314)
     static let ink = Color(red: 0.102, green: 0.114, blue: 0.180)
     static let secondary = Color(red: 0.357, green: 0.376, blue: 0.471)
+    /// Captions under big numbers: darker than `secondary` so they stay readable.
+    static let caption = Color(red: 0.24, green: 0.26, blue: 0.36)
     static let card = Color(red: 0.957, green: 0.957, blue: 0.973)
     static let gold = Color(red: 1, green: 0.769, blue: 0.180)
     static let noteBackground = Color(red: 1, green: 0.965, blue: 0.863)
@@ -80,13 +82,15 @@ enum FootprintFormat {
 /// The one filled button of the footprint screens. It sets its own label
 /// colour, so a container's foreground style cannot hide it.
 struct FootprintPrimaryButtonStyle: ButtonStyle {
+    /// Inside the map panel, where height is the scarce thing.
+    var isCompact = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.bold))
+            .font((isCompact ? Font.subheadline : .body).weight(.bold))
             .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: isCompact ? 44 : 50)
             .background(FootprintPalette.night, in: Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
     }
@@ -247,7 +251,7 @@ struct FootprintScreen: View {
     @State private var steps: Int?
     @State private var focusedID: String?
     @State private var inference = FootprintRouteInference.shared
-    @State private var sharing: FootprintShareContent?
+    @State private var sharing: FootprintPosterRequest?
     @State private var choosingRecording = false
     @State private var selectedStay: FootprintStay?
     @State private var showingImporter = false
@@ -258,6 +262,11 @@ struct FootprintScreen: View {
     @AppStorage("footprint.layer.fog") private var showsFog = false
     @AppStorage("footprint.layer.heat") private var showsHeat = false
     @State private var recenter = 0
+    @State private var mapMode = false
+    @State private var showingStyle = false
+    @State private var showingSearch = false
+    @State private var showingInfo = false
+    @State private var jump: (to: FootprintCoordinate, count: Int)?
     @State private var gap: DateInterval?
     @State private var trace: [FootprintTraceEvent] = []
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -300,6 +309,7 @@ struct FootprintScreen: View {
             inference.use(root: model.store.rootURL)
             #if UI_TEST_SUPPORT
             FootprintUITestSeed.photoDayIfRequested(root: model.store.rootURL)
+            await FootprintUITestSeed.historyIfRequested(root: model.store.rootURL)
             #endif
             await controller.show(router.requestedDay ?? controller.date)
             router.requestedDay = nil
@@ -319,6 +329,7 @@ struct FootprintScreen: View {
             Task { await controller.show(date) }
         }
         .onChange(of: backfill.revision) { Task { await refreshShown() } }
+        .onChange(of: FootprintRegionResolver.shared.revision) { Task { await controller.recountPlaces() } }
         .onChange(of: FootprintLive.shared.revision) {
             guard isActive, !controller.isBusy, openedDay == nil else { return }
             Task { await refreshShown() }
@@ -339,7 +350,40 @@ struct FootprintScreen: View {
             }
         }
         .task(id: "\(isActive)|\(controller.date)|\(scope.rawValue)|\(now.timeIntervalSince1970)") { await loadSteps() }
-        .sheet(item: $sharing) { FootprintShareSheet(content: $0) }
+        .sheet(item: $sharing) { FootprintPosterSheet(request: $0).environment(model) }
+        .sheet(isPresented: $showingStyle) { FootprintStylePanel() }
+        .sheet(isPresented: $showingSearch) {
+            FootprintSearchSheet { place in jump = (place, (jump?.count ?? 0) + 1) }
+        }
+        .sheet(isPresented: $showingInfo) {
+            NavigationStack {
+                List {
+                    if let day = controller.day, !day.isEmpty {
+                        ForEach(day.stays) { stay in
+                            LabeledContent(controller.title(for: stay), value: FootprintFormat.time(stay.arrival, zone: zone))
+                        }
+                    } else {
+                        Text("Nothing recorded for this day.")
+                    }
+                }
+                .navigationTitle(FootprintFormat.day(controller.dateValue))
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingInfo = false }.accessibilityIdentifier("footprint-info-done")
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .onChange(of: FootprintLive.shared.styleRevision) {
+            #if os(iOS)
+            guard #available(iOS 18.0, *) else { return }
+            Task {
+                await FootprintRecordedDays.refresh(model: model, todayOnly: true)
+                await refreshShown()
+            }
+            #endif
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
             .receive(on: DispatchQueue.main)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -471,11 +515,12 @@ struct FootprintScreen: View {
                 day: scope == .day ? controller.day : nil,
                 lifetime: scope == .day ? nil : controller.lifetime,
                 showsUser: FootprintRecordingSnapshot.current?.isAllowed == true && scope == .day && isToday,
-                bottomInset: sheetHeight,
+                bottomInset: mapMode ? 220 : sheetHeight,
                 topInset: 120,
                 entries: router.showsEntries ? model.filteredMapPoints : [],
                 showsPhotos: showsPhotos,
                 recenter: recenter,
+                jump: jump,
                 openEntry: { router.entryToOpen = $0 },
                 focus: focus,
                 focusLabel: focus.map { "\(FootprintFormat.time($0.arrival, zone: zone)) \(controller.title(for: $0))" } ?? "",
@@ -488,21 +533,53 @@ struct FootprintScreen: View {
                 select: { toggle($0) }
             )
             .ignoresSafeArea(edges: .top)
-            if detent != .full {
+            if mapMode {
+                mapModeOverlay
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if !mapMode, detent != .full {
                 GeometryReader { geometry in
                     mapOverlays(height: geometry.size.height)
                         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
                 }
             }
-            FootprintDrawer(detent: $detent, visibleHeight: $sheetHeight) {
-                panelHeader
-            } content: {
-                panelContent
+            if !mapMode {
+                FootprintDrawer(detent: $detent, visibleHeight: $sheetHeight) {
+                    panelHeader
+                } content: {
+                    panelContent
+                }
+                .padding(.top, 56)
+                .transition(.move(edge: .bottom))
             }
-            .padding(.top, 56)
             topBar
         }
         .background(FootprintPalette.night.ignoresSafeArea())
+    }
+
+    private var mapModeOverlay: some View {
+        let day = scope == .day ? controller.day : nil
+        return FootprintMapModeOverlay(
+            date: controller.date, today: today,
+            places: scope == .day ? day?.stays.count ?? 0 : controller.lifetime?.placeCount ?? 0,
+            moving: day?.movingDuration,
+            distance: scope == .day
+                ? day.flatMap { $0.hasMeasuredDistance ? $0.totalDistance : nil }
+                : controller.lifetime.flatMap { $0.distance > 0 ? $0.distance : nil },
+            speeds: scope == .day ? controller.speeds : nil,
+            locate: { recenter += 1 },
+            style: { showingStyle = true },
+            search: { showingSearch = true },
+            info: { showingInfo = true },
+            show: { date in
+                scope = .day
+                focusedID = nil
+                Task { await controller.show(date) }
+            },
+            pickDate: { showingDatePicker = true },
+            overview: { showingOverview = true },
+            leave: { withAnimation(Motion.page) { mapMode = false } }
+        )
     }
 
     private var topBar: some View {
@@ -747,14 +824,14 @@ struct FootprintScreen: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(isToday ? "Today" : FootprintFormat.day(controller.dateValue))
-                            .font(.title3.weight(.bold))
+                            .font(.headline)
                         Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold))
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Choose a day")
                 .accessibilityIdentifier("footprint-date")
-                if controller.day?.span != nil {
+                if controller.day?.isReplayable == true {
                     iconButton("play.fill", "Replay day", id: "footprint-replay") {
                         openedDay = DayLink(date: controller.date, replays: true)
                     }
@@ -762,11 +839,14 @@ struct FootprintScreen: View {
                 Spacer(minLength: 0)
                 if let city { Text(city).font(.subheadline).foregroundStyle(FootprintPalette.secondary).lineLimit(1) }
             } else {
-                Text(rangeTitle).font(.title3.weight(.bold))
+                Text(rangeTitle).font(.headline)
                 Spacer(minLength: 0)
             }
-            if shareContent != nil {
-                iconButton("square.and.arrow.up", "Share", id: "footprint-share") { sharing = shareContent }
+            if shareRequest != nil {
+                iconButton("square.and.arrow.up", "Share", id: "footprint-share") { sharing = shareRequest }
+            }
+            iconButton("map", "Full map", id: "footprint-map-mode") {
+                withAnimation(Motion.page) { mapMode = true }
             }
         }
         .frame(minHeight: 34)
@@ -793,23 +873,24 @@ struct FootprintScreen: View {
         }
     }
 
-    private var shareContent: FootprintShareContent? {
+    /// What is on the panel, for the poster, which trims home and sleep
+    /// from it.
+    private var shareRequest: FootprintPosterRequest? {
         if scope == .day {
             guard let day = controller.day, !day.isEmpty else { return nil }
-            return FootprintShareContent(
-                title: FootprintFormat.day(controller.dateValue),
-                lines: day.trips.map(\.drawnCoordinates),
-                stats: dayStats(day)
-            )
+            return FootprintPosterRequest(scope: .day(controller.date))
         }
         guard let lifetime = controller.lifetime, lifetime.days > 0 else { return nil }
-        return FootprintShareContent(title: rangeTitle, lines: lifetime.lines, stats: rangeStats(lifetime))
+        return switch scope {
+        case .week, .month: FootprintPosterRequest(scope: .recent(scope, title: rangeTitle))
+        case .year: FootprintPosterRequest(scope: .period(Date().formatted(.iso8601.year())))
+        default: FootprintPosterRequest(scope: .period(year))
+        }
     }
 
     private func dayStats(_ day: FootprintDay) -> [FootprintStat] {
         var items: [FootprintStat] = []
         if day.hasMeasuredDistance { items.append(.init("distance", FootprintFormat.distance(day.totalDistance))) }
-        if controller.pointCount > 0 { items.append(.init("track points", controller.pointCount.formatted())) }
         let estimated = FootprintLeg.gaps(in: day).reduce(0) { $0 + inference.route($1).distance }
         if !day.hasMeasuredDistance, estimated > 0 {
             items.append(.init("estimated", "~" + FootprintFormat.distance(estimated)))
@@ -817,6 +898,9 @@ struct FootprintScreen: View {
         if !day.hasMeasuredDistance { items.append(.init(day.photoCount == 1 ? "photo" : "photos", "\(day.photoCount)")) }
         if let steps { items.append(.init("steps", steps.formatted())) }
         if items.count < 3 { items.append(.init(day.stays.count == 1 ? "place" : "places", "\(day.stays.count)")) }
+        if items.count < 3, day.movingDuration > 0 {
+            items.append(.init("on the move", FootprintFormat.duration(day.movingDuration)))
+        }
         return items
     }
 
@@ -825,15 +909,14 @@ struct FootprintScreen: View {
         if lifetime.distance > 0 {
             items.append(.init(lifetime.photoOnlyDays > 0 ? "tracked" : "distance", FootprintFormat.distance(lifetime.distance)))
         }
-        if controller.rangePointCount > 0 { items.append(.init("track points", controller.rangePointCount.formatted())) }
         if let steps { items.append(.init("steps", steps.formatted())) }
         let cities = controller.overview?.cities.count ?? 0
-        if items.count < 2, scope == .all, year == nil, cities > 0 {
+        if scope == .all, year == nil, cities > 0 {
             items.append(.init(cities == 1 ? "city" : "cities", "\(cities)"))
         }
-        if items.count < 3 { items.append(.init(lifetime.places.count == 1 ? "place" : "places", "\(lifetime.places.count)")) }
-        items.append(.init(lifetime.days == 1 ? "day" : "days", "\(lifetime.days)"))
-        return Array(items.suffix(3))
+        items.append(.init(lifetime.placeCount == 1 ? "place" : "places", lifetime.placeCount.formatted()))
+        // Two of those, and always how many days they cover.
+        return Array(items.prefix(2)) + [.init(lifetime.days == 1 ? "day" : "days", lifetime.days.formatted())]
     }
 
     /// Steps exist only for the last seven days the motion sensor keeps.
@@ -864,7 +947,7 @@ struct FootprintScreen: View {
     }
 
     private var panelContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             if let issue = shownIssue {
                 FootprintBanner(issue: issue, fix: { fix(issue) }) {
                     dismissedBanners.insert(FootprintBanner.key(issue))
@@ -892,7 +975,8 @@ struct FootprintScreen: View {
     @ViewBuilder
     private var dayPanel: some View {
         if let day = controller.day, !day.isEmpty {
-            if day.hasMeasuredDistance {
+            // A day without movement has nothing to plot; empty axes only mislead.
+            if day.hasMeasuredDistance, controller.hours.contains(where: { $0.distance > 0 }) {
                 FootprintHourlyChart(hours: controller.hours, isToday: isToday)
             }
             stats(dayStats(day))
@@ -947,11 +1031,11 @@ struct FootprintScreen: View {
     private func stats(_ items: [FootprintStat]) -> some View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(items) { item in
-                VStack(spacing: 2) {
-                    Text(item.value).font(.title2).monospacedDigit()
+                VStack(spacing: 0) {
+                    Text(item.sizedValue).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
-                    Text(item.title).font(.subheadline).foregroundStyle(FootprintPalette.secondary)
+                    Text(item.title).font(.footnote).foregroundStyle(FootprintPalette.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -970,7 +1054,7 @@ struct FootprintScreen: View {
                     height: item.hasData ? max(8, 34 * item.distance / tallest) : 3,
                     color: item.hasData ? Trail.colors[1] : Color(white: 0.8),
                     isSelected: item.date == controller.date,
-                    id: "footprint-week-\(item.date == today ? "today" : item.date)",
+                    id: "day-chip-\(item.date)",
                     spoken: "\(FootprintFormat.day(date)), \(item.distance > 0 ? FootprintFormat.distance(item.distance) : item.hasData ? "places saved" : "nothing recorded")"
                 ) { Task { await controller.show(item.date) } }
             }
@@ -1002,21 +1086,22 @@ struct FootprintScreen: View {
         Button {
             withAnimation(Motion.snap) { action() }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Spacer(minLength: 0)
                 RoundedRectangle(cornerRadius: 3)
                     .fill(isSelected ? FootprintPalette.gold : color)
-                    .frame(width: 6, height: height * 0.65)
+                    .frame(width: 6, height: height * 0.55)
                 Text(label).font(.caption2.weight(.bold))
                     .foregroundStyle(isSelected ? .white : FootprintPalette.secondary)
             }
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 52, maxHeight: 52)
-            .background(isSelected ? FootprintPalette.night : FootprintPalette.card, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            .background(isSelected ? FootprintPalette.night : FootprintPalette.card, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(id)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -1028,7 +1113,7 @@ struct FootprintScreen: View {
                 Image(systemName: "chevron.right").foregroundStyle(FootprintPalette.gold)
             }
         }
-        .buttonStyle(FootprintPrimaryButtonStyle())
+        .buttonStyle(FootprintPrimaryButtonStyle(isCompact: true))
         .accessibilityIdentifier(id)
     }
 
@@ -1146,7 +1231,7 @@ enum FootprintUITestSeed {
                 center: FootprintCoordinate(latitude: latitude, longitude: 135.767), source: .photo, photoCount: 2
             )
         }
-        let date = FootprintCalendar.dayString(for: Date(), in: .current)
+        let date = FootprintCalendar.recordDayString(for: Date(), in: .current)
         try? FootprintStore(rootURL: root).write(
             FootprintDay(date: date, timeZone: TimeZone.current.identifier, stays: stays), origin: .userImport
         )

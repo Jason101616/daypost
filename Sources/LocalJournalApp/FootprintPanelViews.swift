@@ -32,6 +32,18 @@ struct FootprintStat: Identifiable, Equatable {
         self.title = title
         self.value = value
     }
+
+    /// The number large and a trailing unit small, as "4.5 km" reads.
+    var sizedValue: AttributedString {
+        var text = AttributedString(value)
+        text.font = .title3
+        let words = value.split(whereSeparator: \.isWhitespace)
+        if words.count == 2, !words[1].contains(where: \.isNumber),
+           let unit = text.range(of: String(words[1]), options: .backwards) {
+            text[unit].font = .footnote
+        }
+        return text
+    }
 }
 
 /// Distance for each clock hour as a filled curve, height as a line on its
@@ -44,7 +56,19 @@ struct FootprintHourlyChart: View {
 
     private var peak: Double { max(hours.map(\.distance).max() ?? 0, 100) }
     private var heights: [(hour: Int, metres: Double)] {
-        hours.compactMap { hour in hour.altitude.map { (hour.hour, $0) } }
+        let values = hours.compactMap { hour in hour.altitude.map { (hour: hour.hour, metres: max(0, $0)) } }
+        let range = (values.map(\.metres).max() ?? 0) - (values.map(\.metres).min() ?? 0)
+        // A few metres of sensor noise is not a height profile.
+        return range < 15 ? [] : values
+    }
+
+    /// Every tick in one unit, so zero under miles reads "0 mi", not "0 ft".
+    private func axisDistance(_ metres: Double) -> String {
+        guard peak >= 300 else { return FootprintFormat.distance(metres) }
+        return Measurement(value: metres, unit: UnitLength.meters)
+            .converted(to: FootprintUnits.isMetric ? .kilometers : .miles)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided,
+                                    numberFormatStyle: .number.precision(.fractionLength(0...1))))
     }
 
     var body: some View {
@@ -88,7 +112,7 @@ struct FootprintHourlyChart: View {
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
                     AxisValueLabel {
-                        if let metres = value.as(Double.self) { Text(FootprintFormat.distance(metres)).font(.caption2) }
+                        if let metres = value.as(Double.self) { Text(axisDistance(metres)).font(.caption2) }
                     }
                 }
                 if !heights.isEmpty {
@@ -115,7 +139,7 @@ struct FootprintHourlyChart: View {
 
     private func caption(_ hour: FootprintHour?) -> String {
         guard let hour else {
-            return heights.isEmpty ? "Distance by hour" : "Distance (blue) and height (green) by hour"
+            return heights.isEmpty ? "Distance by hour" : "Distance (purple) and height (green) by hour"
         }
         let height = hour.altitude.map { " · height \(FootprintUnits.height($0))" } ?? ""
         return "\(hour.hour)h–\(hour.hour + 1)h · \(FootprintFormat.distance(hour.distance))\(height)"
@@ -132,19 +156,28 @@ struct FootprintStayChips: View {
     var select: (FootprintStay) -> Void
     var open: () -> Void
 
+    /// Two at most, so the route and the city names under them stay visible.
+    private var rows: Int { min(max(0, shown), 2) }
+
+    private var countTitle: String {
+        if rows > 0, stays.count > rows { return "+\(stays.count - rows)" }
+        return stays.count == 1 ? "1 stay" : "\(stays.count) stays"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ForEach(stays.suffix(max(0, shown))) { stay in
+            ForEach(stays.suffix(rows)) { stay in
                 Button { select(stay) } label: {
                     Text("\(FootprintFormat.time(stay.arrival, zone: zone))  \(title(stay))")
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 3)
-                        .background(Trail.colors[2].opacity(0.88), in: Capsule())
+                        .background(Trail.colors[2].opacity(0.88), in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             Button(action: open) {
-                Label(stays.count == 1 ? "1 stay" : "\(stays.count) stays", systemImage: "mappin.and.ellipse")
+                Label(countTitle, systemImage: "mappin.and.ellipse")
                     .fontWeight(.bold)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3)
@@ -156,86 +189,6 @@ struct FootprintStayChips: View {
         .font(.footnote)
         .foregroundStyle(.white)
         .frame(maxWidth: 230, alignment: .leading)
-    }
-}
-
-struct FootprintShareContent: Identifiable {
-    var title: String
-    var lines: [[FootprintCoordinate]]
-    var stats: [FootprintStat]
-    var id: String { title }
-}
-
-/// A picture of the route and its numbers, without a map underneath.
-private struct FootprintShareCard: View {
-    var content: FootprintShareContent
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(content.title).font(.title3.weight(.bold))
-            Canvas { context, size in
-                let all = content.lines.flatMap { $0 }
-                guard let minX = all.map(\.longitude).min(), let maxX = all.map(\.longitude).max(),
-                      let minY = all.map(\.latitude).min(), let maxY = all.map(\.latitude).max() else { return }
-                let width = max(maxX - minX, 0.001), height = max(maxY - minY, 0.001)
-                let scale = min((size.width - 12) / width, (size.height - 12) / height)
-                let left = (size.width - width * scale) / 2, top = (size.height - height * scale) / 2
-                for line in content.lines {
-                    var path = Path()
-                    for (index, point) in line.enumerated() {
-                        let place = CGPoint(x: left + (point.longitude - minX) * scale, y: top + (maxY - point.latitude) * scale)
-                        if index == 0 { path.move(to: place) } else { path.addLine(to: place) }
-                    }
-                    context.stroke(path, with: .color(Trail.colors[1]), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                }
-            }
-            .frame(height: 220)
-            HStack {
-                ForEach(content.stats) { stat in
-                    VStack(spacing: 2) {
-                        Text(stat.value).font(.title3).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                        Text(stat.title).font(.caption).opacity(0.7)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            Text("Daypost").font(.caption.weight(.bold)).opacity(0.6)
-        }
-        .foregroundStyle(.white)
-        .padding(20)
-        .frame(width: 340)
-        .background(FootprintPalette.night)
-    }
-}
-
-struct FootprintShareSheet: View {
-    var content: FootprintShareContent
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.displayScale) private var scale
-    @State private var picture: Image?
-
-    var body: some View {
-        VStack(spacing: 16) {
-            FootprintShareCard(content: content)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-            if let picture {
-                ShareLink(item: picture, preview: SharePreview(content.title, image: picture)) {
-                    Text("Share picture")
-                }
-                .buttonStyle(FootprintPrimaryButtonStyle())
-                .accessibilityIdentifier("footprint-share-picture")
-            }
-            Button("Close") { dismiss() }
-                .accessibilityIdentifier("footprint-share-close")
-        }
-        .padding(20)
-        .presentationDetents([.large])
-        .task {
-            Analytics.shared.log(.footprintShareTapped)
-            let renderer = ImageRenderer(content: FootprintShareCard(content: content))
-            renderer.scale = scale
-            if let image = renderer.cgImage { picture = Image(decorative: image, scale: scale) }
-        }
     }
 }
 

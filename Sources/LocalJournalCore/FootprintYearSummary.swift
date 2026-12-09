@@ -3,8 +3,8 @@ import Foundation
 // MARK: Nights
 
 extension FootprintDay {
-    /// Stays that look like a night's sleep: ones that run across the 04:00
-    /// boundary, cover most of the small hours, or end the day late.
+    /// Stays that look like a night's sleep: ones that run across
+    /// midnight, cover most of the small hours, or end the day late.
     public var nightStays: [FootprintStay] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: timeZone) ?? .current
@@ -24,7 +24,7 @@ extension FootprintDay {
             let span = DateInterval(start: stay.arrival, end: stay.departure)
             if nights.contains(where: { ($0.intersection(with: span)?.duration ?? 0) >= 2 * 3600 }) { return true }
             let hour = calendar.component(.hour, from: stay.arrival)
-            return stay.id == last && (hour >= 21 || hour < FootprintCalendar.boundaryHour)
+            return stay.id == last && (hour >= 21 || hour < FootprintCalendar.recordBoundaryHour)
         }
     }
 }

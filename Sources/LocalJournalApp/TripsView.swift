@@ -96,7 +96,7 @@ struct TripsView: View {
                 .tripSheetSize()
         }
         .sheet(item: $importing) { request in
-            TripImportView(target: nil, initialText: request.text) { path = [$0] }
+            TripChatView(target: nil, initialText: request.text) { path = [$0] }
                 .environment(model)
                 .tripSheetSize()
         }

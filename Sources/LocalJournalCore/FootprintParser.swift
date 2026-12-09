@@ -105,7 +105,7 @@ public enum FootprintParser {
     ) -> [FootprintDay] {
         var days: [String: FootprintDay] = [:]
         func append(_ date: Date, _ zone: TimeZone, _ change: (inout FootprintDay) -> Void) {
-            let key = FootprintCalendar.dayString(for: date, in: zone)
+            let key = FootprintCalendar.recordDayString(for: date, in: zone)
             var day = days[key] ?? FootprintDay(date: key, timeZone: zone.identifier, updatedAt: now)
             change(&day)
             days[key] = day
@@ -115,8 +115,8 @@ public enum FootprintParser {
             let zone = timeZone(stay.arrival)
             var piece = stay
             var guardCount = 0
-            while let interval = FootprintCalendar.interval(
-                ofDay: FootprintCalendar.dayString(for: piece.arrival, in: zone), in: zone
+            while let interval = FootprintCalendar.recordInterval(
+                ofDay: FootprintCalendar.recordDayString(for: piece.arrival, in: zone), in: zone
             ), piece.departure > interval.end, guardCount < 62 {
                 guardCount += 1
                 var head = piece
@@ -471,7 +471,10 @@ public enum FootprintParser {
         guard let first = samples.first, let last = samples.last else { return (.unknown, 0) }
         let seconds = max(1, last.time.timeIntervalSince(first.time))
         let mean = distance / seconds
-        if distance > 150_000, mean > 70 { return (.flight, 0.8) }
+        // High-speed rail runs at up to 97 m/s, so only a long way covered
+        // faster than that is by air.
+        let airborne = distance >= FootprintTrip.shortestFlight
+        if airborne, mean > FootprintTrip.fastestOnLand { return (.flight, 0.8) }
         var speeds: [Double] = []
         for (a, b) in zip(samples, samples.dropFirst()) {
             let dt = b.time.timeIntervalSince(a.time)
@@ -480,7 +483,7 @@ public enum FootprintParser {
         // Too sparse to judge: only the average is known, and it undersells
         // anything that stopped on the way.
         guard speeds.count >= 4 else {
-            if mean > 70 { return (.flight, 0.6) }
+            if airborne, mean > FootprintTrip.fastestOnLand { return (.flight, 0.6) }
             if mean > 4 { return (.car, 0.3) }
             if mean >= 0.5, distance < 3_000 { return (.walk, 0.35) }
             return (.unknown, 0.2)
@@ -492,7 +495,8 @@ public enum FootprintParser {
         if median < 2.2, p90 < 3.2 { return (.walk, 0.85) }
         if median < 4.5, p90 < 6 { return (.run, 0.45) }
         if median < 8, p90 < 10 { return (.cycle, 0.45) }
-        if median > 70 { return (.flight, 0.7) }
+        if airborne, median > FootprintTrip.fastestOnLand { return (.flight, 0.7) }
+        if median > 55 { return (.train, 0.6) }
         if median > 20, stopped < 0.05, p90 / median < 1.4 { return (.train, 0.45) }
         return (.car, 0.65)
     }

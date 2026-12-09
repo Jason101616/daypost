@@ -30,6 +30,26 @@ final class FootprintRouter {
         #endif
     }
 
+    /// Text the Assistant wrote, for the editor to add to that day's entry once
+    /// it is open. The user confirmed it in the chat.
+    private(set) var insertRequest: (date: Date, text: String, made: Date)?
+
+    func write(date: Date, inserting text: String) {
+        draftRequest = nil
+        insertRequest = (date, text, Date())
+        writeEntryDate = date
+        #if os(macOS)
+        isPresented = false
+        #endif
+    }
+
+    /// The text once, for the editor showing that day soon after it was asked.
+    func takeInsertRequest(for date: Date) -> String? {
+        guard let request = insertRequest, Calendar.current.isDate(date, inSameDayAs: request.date) else { return nil }
+        insertRequest = nil
+        return Date().timeIntervalSince(request.made) < 30 ? request.text : nil
+    }
+
     /// True once, for the editor showing that day soon after it was asked.
     func takeDraftRequest(for date: Date) -> Bool {
         guard let request = draftRequest, Calendar.current.isDate(date, inSameDayAs: request.date) else { return false }
@@ -65,6 +85,8 @@ struct FootprintPlaceCandidate: Identifiable, Sendable {
 final class FootprintLive {
     static let shared = FootprintLive()
     var revision = 0
+    /// Changes when the style panel asks for today to be rebuilt.
+    var styleRevision = 0
 }
 
 @MainActor
@@ -79,7 +101,8 @@ final class FootprintController {
     private(set) var date = FootprintCalendar.dayString(for: Date(), in: .current)
     private(set) var day: FootprintDay?
     private(set) var isDeletedDay = false
-    private(set) var knownDates: [String] = []
+    /// The date `day` was last read for. No day means "still loading" until it matches.
+    private(set) var loadedDate: String?
     private(set) var progress: Progress?
     var message: String? {
         didSet { if message != oldValue { undoable = nil } }
@@ -88,12 +111,10 @@ final class FootprintController {
     private(set) var undoable: Removal?
     /// Leaps in this day's fixes that are worth a look.
     private(set) var jumps: [FootprintJump] = []
-    /// Fixes this device holds for the shown day.
-    private(set) var pointCount = 0
+    /// Average and top speed over the day's moving fixes, metres per second.
+    private(set) var speeds: (average: Double, top: Double)?
     /// The shown day by clock hour.
     private(set) var hours: [FootprintHour] = []
-    /// Fixes this device holds for the range shown instead of a day.
-    private(set) var rangePointCount = 0
     /// Unrecorded stretches of the range shown, newest days first.
     private(set) var gaps: [FootprintLeg] = []
     private(set) var gapDays: [FootprintDay] = []
@@ -140,28 +161,28 @@ final class FootprintController {
     func show(_ date: String) async {
         self.date = date
         day = nil
+        loadedDate = nil
         await reload()
     }
 
     func reload() async {
         guard let store else { return }
         let date = date
-        let loaded: (FootprintDay?, [String], String?) = await Task.detached(priority: .userInitiated) {
-            let dates = store.dayDates()
+        let loaded: (FootprintDay?, String?) = await Task.detached(priority: .userInitiated) {
             do {
-                return (try store.shownRecord(date), dates, nil)
+                return (try store.shownRecord(date), nil)
             } catch JournalRootDocumentError.notYetDownloaded {
-                return (nil, dates, "This day is still downloading from iCloud.")
+                return (nil, "This day is still downloading from iCloud.")
             } catch {
-                return (nil, dates, "This day's footprint could not be read.")
+                return (nil, "This day's footprint could not be read.")
             }
         }.value
         guard date == self.date else { return }
-        knownDates = loaded.1
         let shown = loaded.0
         let fixes = await dayFixes(date).filter { shown?.keeps($0) ?? true }
         guard date == self.date else { return }
-        pointCount = fixes.count
+        let moving = fixes.compactMap(\.speed).filter { $0 > 0.3 }
+        speeds = moving.isEmpty ? nil : (moving.reduce(0, +) / Double(moving.count), moving.max() ?? 0)
         hours = FootprintHour.buckets(
             day: loaded.0?.deletedAt == nil ? loaded.0 : nil, points: fixes,
             timeZone: loaded.0.flatMap { TimeZone(identifier: $0.timeZone) } ?? .current
@@ -169,7 +190,8 @@ final class FootprintController {
         jumps = shown?.deletedAt == nil && shown != nil ? FootprintJump.find(in: fixes) : []
         isDeletedDay = loaded.0?.deletedAt != nil
         day = isDeletedDay ? nil : loaded.0
-        if let failure = loaded.2 { message = failure }
+        loadedDate = date
+        if let failure = loaded.1 { message = failure }
         resolveNames()
         await loadWeek()
     }
@@ -289,8 +311,6 @@ final class FootprintController {
     func loadLifetime(range: FootprintRange = .all, year: String? = nil) async {
         guard let store else { return }
         let today = FootprintCalendar.dayString(for: Date(), in: .current)
-        let first = year.map { $0 + "-01-01" } ?? range.firstDay(today: today)
-        let database = try? pointDatabase()
         let loaded = await Task.detached(priority: .userInitiated) {
             let days = store.summaryDays()
             var lifetime = FootprintLifetime(days)
@@ -300,28 +320,34 @@ final class FootprintController {
                 })
                 lifetime.lines = narrowed.lines
                 lifetime.places = narrowed.places
+                lifetime.placeCount = narrowed.placeCount
                 lifetime.heat = narrowed.heat
                 lifetime.days = narrowed.days
                 lifetime.distance = narrowed.distance
                 lifetime.photoOnlyDays = narrowed.photoOnlyDays
                 lifetime.firstDay = narrowed.firstDay
             }
-            let start = first.flatMap { FootprintCalendar.interval(ofDay: $0, in: .current)?.start }
-            let end = year.flatMap { FootprintCalendar.interval(ofDay: $0 + "-12-31", in: .current)?.end }
-            let count = (try? database?.count(from: start ?? .distantPast, to: end ?? .distantFuture)) ?? nil
             let shown = days.filter { day in
                 year.map { day.date.hasPrefix($0) } ?? range.includes(day.date, today: today)
             }
             let missing = shown.reversed().filter { !FootprintLeg.gaps(in: $0).isEmpty }
             // The newest stretches only, so the map stays responsive.
             let legs = Array(missing.flatMap(FootprintLeg.gaps).prefix(FootprintLifetime.lineLimit / 3))
-            return (lifetime, FootprintOverview(days, regions: FootprintRegionCache().load()), count ?? 0, legs, Array(missing.prefix(120)))
+            return (lifetime, FootprintOverview(days, regions: FootprintRegionCache().load()), legs, Array(missing.prefix(120)))
         }.value
-        gaps = range == .day ? [] : loaded.3
-        gapDays = loaded.4
-        rangePointCount = loaded.2
+        gaps = range == .day ? [] : loaded.2
+        gapDays = loaded.3
         lifetime = loaded.0
         overview = loaded.1
+    }
+
+    /// Counts places again once more of them have names, so the city count
+    /// here matches the one the overview shows.
+    func recountPlaces() async {
+        guard let store, overview != nil else { return }
+        overview = await Task.detached(priority: .utility) {
+            FootprintOverview(store.summaryDays(), regions: FootprintRegionCache().load())
+        }.value
     }
 
     /// The longest unexplained stretch without locations since `since`.

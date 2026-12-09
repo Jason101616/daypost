@@ -17,6 +17,10 @@ let package = Package(
         .executable(name: "LocalJournalCoreChecks", targets: ["LocalJournalCoreChecks"]),
         .executable(name: "LocalJournalSmoke", targets: ["LocalJournalSmoke"]),
     ],
+    dependencies: [
+        // Ported from OpenMinis (GPL-3.0). See ThirdParty/OpenMinis/UPSTREAM.md.
+        .package(path: "ThirdParty/OpenMinis"),
+    ],
     targets: [
         .target(
             name: "LocalJournalSQLiteIdentityGuard",
@@ -26,6 +30,7 @@ let package = Package(
         ),
         .target(
             name: "LocalJournalCore",
+            dependencies: [.product(name: "OpenMinisProviders", package: "OpenMinis")],
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
             ]

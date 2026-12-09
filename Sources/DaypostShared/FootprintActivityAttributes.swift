@@ -8,7 +8,8 @@ import Foundation
 struct FootprintActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var updated: Date
-        var points: Int
+        /// Optional, so an activity started by an earlier version still reads.
+        var places: Int?
         var distance: String
         var height: String
         var speed: String

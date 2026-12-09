@@ -46,9 +46,9 @@ public final class FootprintStore: @unchecked Sendable {
             .appendingPathComponent(date + Self.suffix)
     }
 
-    /// Every day with a file, including deleted-day markers and files iCloud
-    /// has not downloaded yet.
-    public func dayDates() -> [String] {
+    /// Every day file, including deleted-day markers and files iCloud has not
+    /// downloaded yet.
+    public func recordDates() -> [String] {
         let directory = rootURL.appendingPathComponent(Self.directoryName, isDirectory: true)
         guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: nil) else {
             return []
@@ -65,19 +65,6 @@ public final class FootprintStore: @unchecked Sendable {
         }
         dates.formUnion(workouts.days().keys)
         return dates.sorted()
-    }
-
-    /// The saved record with this device's workout routes laid over it;
-    /// deletion markers included. This is what to show, never what to save.
-    public func shownRecord(_ date: String) throws -> FootprintDay? {
-        FootprintDay.laying(workouts.days()[date], over: try record(date))
-    }
-
-    /// Nil when there is no day or the user deleted it. Throws when a file
-    /// exists but cannot be read yet.
-    public func day(_ date: String) throws -> FootprintDay? {
-        let record = try shownRecord(date)
-        return record?.deletedAt == nil ? record : nil
     }
 
     public func record(_ date: String) throws -> FootprintDay? {
@@ -144,32 +131,6 @@ public final class FootprintStore: @unchecked Sendable {
 
     private static func asSaved(_ day: FootprintDay) -> FootprintDay {
         (try? decoder.decode(FootprintDay.self, from: encoder.encode(day))) ?? day
-    }
-
-    @discardableResult
-    public func removeStay(_ stayID: String, fromDay date: String, now: Date = Date()) throws -> FootprintDay? {
-        var result: FootprintDay?
-        try update(date: date) { existing in
-            guard var day = existing, day.deletedAt == nil else { return nil }
-            day.removeStay(id: stayID, at: now)
-            result = day
-            return day
-        }
-        return result
-    }
-
-    @discardableResult
-    public func undoArrivalAdjustment(stayID: String, day date: String, now: Date = Date()) throws -> FootprintDay? {
-        var result: FootprintDay?
-        try update(date: date) { existing in
-            guard var day = existing, day.deletedAt == nil else { return nil }
-            day.uncalibratedStayIDs = Array(Set((day.uncalibratedStayIDs ?? []) + [stayID])).sorted()
-            day.applyArrivalOverrides()
-            day.updatedAt = now
-            result = day
-            return day
-        }
-        return result
     }
 
     /// Every saved day that is readable right now, oldest first.
@@ -249,100 +210,10 @@ public final class FootprintStore: @unchecked Sendable {
         return next.mapValues(\.day)
     }
 
-    /// The readable, not deleted days, oldest first.
-    public func summaryDays() -> [FootprintDay] {
-        var records = summaryRecords()
-        for (date, workout) in workouts.days() {
-            records[date] = FootprintDay.laying(workout, over: records[date])
-        }
-        return records.values.filter { $0.deletedAt == nil }.sorted { $0.date < $1.date }
-    }
-
-    @discardableResult
-    public func setTripMode(
-        _ mode: FootprintTransportMode,
-        tripID: String,
-        day date: String,
-        now: Date = Date()
-    ) throws -> FootprintDay? {
-        var result: FootprintDay?
-        try update(date: date) { existing in
-            guard var day = existing,
-                  let index = day.trips.firstIndex(where: { $0.id == tripID }) else { return nil }
-            day.trips[index].mode = mode
-            day.trips[index].confidence = 1
-            day.updatedAt = now
-            result = day
-            return day
-        }
-        return result
-    }
-
-    /// Removes a stretch of the day, such as one trip. Reversible.
-    @discardableResult
-    public func cut(from: Date, to: Date, day date: String, now: Date = Date()) throws -> FootprintDay? {
-        try edit(date) { $0.cut(from: from, to: to, at: now) }
-    }
-
-    @discardableResult
-    public func restoreCuts(day date: String, all: Bool, now: Date = Date()) throws -> FootprintDay? {
-        try edit(date) { $0.restoreCuts(all: all, at: now) }
-    }
-
-    /// Records fixes as removed (or no longer removed). The day still has to
-    /// be rebuilt from this device's fixes to show it.
-    @discardableResult
-    public func setExcluded(
-        _ times: [Date], excluded: Bool, day date: String, now: Date = Date()
-    ) throws -> FootprintDay? {
-        try edit(date) { day in
-            var seconds = Set(day.excludedSeconds ?? [])
-            if excluded {
-                seconds.formUnion(times.map(FootprintDay.second))
-            } else {
-                seconds.subtract(times.map(FootprintDay.second))
-            }
-            day.excludedSeconds = seconds.isEmpty ? nil : seconds.sorted()
-            day.updatedAt = now
-        }
-    }
-
-    /// Forgets every removal, so a rebuild shows the day as it was.
-    @discardableResult
-    public func restoreAll(day date: String, now: Date = Date()) throws -> FootprintDay? {
-        try edit(date) { day in
-            day.restoreCuts(all: true, at: now)
-            day.excludedSeconds = nil
-            day.updatedAt = now
-        }
-    }
-
-    private func edit(_ date: String, _ change: (inout FootprintDay) -> Void) throws -> FootprintDay? {
-        var result: FootprintDay?
-        let workout = workouts.days()[date]
-        try update(date: date) { existing in
-            // A day known only from workouts still takes a removal.
-            let blank = workout.map { FootprintDay(date: date, timeZone: $0.timeZone) }
-            guard var day = existing ?? blank, day.deletedAt == nil else { return nil }
-            change(&day)
-            result = day
-            return day
-        }
-        return result
-    }
-
-    /// Replaces the day with an empty marker so no other device or rebuild
-    /// silently brings it back.
-    public func deleteDay(_ date: String, timeZone: TimeZone, now: Date = Date()) throws {
-        try update(date: date) { _ in
-            FootprintDay(date: date, timeZone: timeZone.identifier, updatedAt: now, deletedAt: now)
-        }
-    }
-
     /// Asks iCloud for every day file: the backup needs them all on this
     /// device, and so do place histories. A no-op for local journals.
     public func requestDownloads() {
-        for date in dayDates() {
+        for date in recordDates() {
             try? fileManager.startDownloadingUbiquitousItem(at: url(forDay: date))
         }
     }
@@ -394,7 +265,7 @@ public final class FootprintStore: @unchecked Sendable {
         return (day, conflicts)
     }
 
-    private func update(date: String, _ change: (FootprintDay?) throws -> FootprintDay?) throws {
+    func update(date: String, _ change: (FootprintDay?) throws -> FootprintDay?) throws {
         guard Self.isDate(date) else { throw FootprintStoreError.invalidDate }
         guard fileManager.fileExists(atPath: rootURL.path) else { throw FootprintStoreError.rootUnavailable }
         lock.lock()

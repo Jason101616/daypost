@@ -27,13 +27,13 @@ extension FootprintDay {
     static func second(_ time: Date) -> Int { Int(time.timeIntervalSince1970.rounded(.down)) }
 
     /// Removes everything between two moments, remembering what was there.
-    public mutating func cut(from: Date, to: Date, at now: Date = Date()) {
+    public mutating func cut(from: Date, to: Date, at now: Date = Date(), id: String = UUID().uuidString) {
         // Day files keep whole seconds.
         let start = Date(timeIntervalSince1970: from.timeIntervalSince1970.rounded(.down))
         let end = Date(timeIntervalSince1970: to.timeIntervalSince1970.rounded(.up))
         guard end > start else { return }
         let cut = FootprintCut(
-            id: UUID().uuidString, start: start, end: end,
+            id: id, start: start, end: end,
             stays: stays.filter { $0.arrival < end && $0.departure > start },
             trips: trips.filter { $0.start < end && $0.end > start }
         )

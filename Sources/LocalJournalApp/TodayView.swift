@@ -36,6 +36,7 @@ struct TodayView: View {
                 if model.isLocationSurfacesEnabled { mapCard }
                 draftCard
                 tripCard
+                if DiaryAISettings.shared.isEnabled { assistantCard }
                 if showsAIChecklist { aiChecklistCard }
                 onThisDay
             }
@@ -309,6 +310,36 @@ struct TodayView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    // MARK: Assistant
+
+    private var assistantCard: some View {
+        Button {
+            AssistantHub.shared.open(.today, model: model)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.title3.weight(.bold))
+                    .frame(width: 40, height: 40)
+                    .background(FootprintPalette.card, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ask Assistant").font(.headline.weight(.black))
+                    Text("Your days, photos, calendar and email, with your own AI key.")
+                        .font(.footnote)
+                        .foregroundStyle(FootprintPalette.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(FootprintPalette.secondary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white, in: RoundedRectangle(cornerRadius: 22))
+            .contentShape(RoundedRectangle(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("today-assistant")
     }
 
     // MARK: Connect AI

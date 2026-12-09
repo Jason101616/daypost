@@ -222,17 +222,21 @@ public struct FootprintWidgetStore: Sendable {
     }
 }
 
-/// At most one routine write a minute. A change the user made goes at once.
+/// Spaces out routine updates of a surface. A change of state goes at once.
 public struct FootprintSnapshotThrottle: Equatable, Sendable {
     public static let spacing: TimeInterval = 60
+    /// In background every widget write and Live Activity update wakes the
+    /// extension, so they are much further apart.
+    public static let backgroundWidgetSpacing: TimeInterval = 15 * 60
+    public static let backgroundActivitySpacing: TimeInterval = 3 * 60
 
     public private(set) var last: Date?
 
     public init() {}
 
-    public mutating func admit(at now: Date, immediately: Bool = false) -> Bool {
+    public mutating func admit(at now: Date, spacing: TimeInterval = spacing, immediately: Bool = false) -> Bool {
         // A clock set backwards must not hold writes off for hours.
-        if !immediately, let last, (0..<Self.spacing).contains(now.timeIntervalSince(last)) { return false }
+        if !immediately, let last, (0..<spacing).contains(now.timeIntervalSince(last)) { return false }
         last = now
         return true
     }

@@ -36,7 +36,7 @@ struct FootprintSettingsView: View {
                         ))
                         .accessibilityIdentifier("footprint-live-activity")
                     } footer: {
-                        Text("Shows today's points and distance on the lock screen and in the Dynamic Island.")
+                        Text("Shows today's distance and places on the lock screen and in the Dynamic Island.")
                     }
                 }
                 #endif

@@ -160,6 +160,11 @@ final class FootprintTests: XCTestCase {
         let lifetime = FootprintLifetime(days)
         XCTAssertEqual(lifetime.distance, 0)
         XCTAssertEqual(lifetime.photoOnlyDays, days.count)
+        // The same-day leg is offered as a guess; the one across weeks is not.
+        let overview = FootprintOverview(days, regions: [:])
+        XCTAssertEqual(overview.distance, 0)
+        XCTAssertGreaterThan(overview.estimatedDistance, 0)
+        XCTAssertLessThan(overview.estimatedDistance, 5_000)
         XCTAssertFalse(days[0].hasMeasuredDistance)
     }
 
@@ -383,6 +388,44 @@ final class FootprintTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(spacing.min() ?? 0, 30)
     }
 
+    func testBalancedSpreadsPointsWithSpeedAndAsksForFewerCallbacks() {
+        func saved(speed: Double) -> (count: Int, spacing: Double) {
+            var engine = FootprintRecorderEngine()
+            var last: FootprintPoint?
+            var count = 0
+            var longest = 0.0
+            let start = date("2026-11-18T09:00:00")
+            _ = engine.handle(.started, at: start)
+            for second in 0..<300 {
+                let point = FootprintPoint(
+                    time: start.addingTimeInterval(Double(second)),
+                    latitude: home.latitude + Double(second) * speed / 111_000,
+                    longitude: home.longitude, horizontalAccuracy: 10, speed: speed, source: .recorded
+                )
+                _ = engine.handle(.fix(point), at: point.time)
+                guard engine.keeps(point, after: last) else { continue }
+                if let last { longest = max(longest, last.coordinate.distance(to: point.coordinate)) }
+                last = point
+                count += 1
+            }
+            return (count, longest)
+        }
+        // Walking keeps the dense track; a highway costs a point every 4 s.
+        XCTAssertLessThan(saved(speed: 1.4).spacing, 40)
+        XCTAssertLessThanOrEqual(saved(speed: 30).count, 76)
+        // Well inside the distance at which a route is no longer joined up.
+        XCTAssertLessThan(saved(speed: 30).spacing, 180)
+
+        let filter = { FootprintRecorderEngine.distanceFilter($0, speed: $1) }
+        XCTAssertEqual(filter(.balanced, nil), 20)
+        XCTAssertEqual(filter(.balanced, -1), 20)
+        XCTAssertEqual(filter(.balanced, 1.4), 20)
+        XCTAssertEqual(filter(.balanced, 12), 40)
+        XCTAssertEqual(filter(.balanced, 60), 80)
+        XCTAssertEqual(filter(.placesOnly, 30), 100)
+        XCTAssertNil(filter(.precise, 30))
+    }
+
     func testFreshStartLooksForAFirstFixAndRelaunchRestoresTheStream() {
         var balanced = FootprintRecorderEngine()
         XCTAssertEqual(balanced.handle(.started, at: Date()), [.clearExit, .startStream])
@@ -492,6 +535,8 @@ final class FootprintJourneyTests: XCTestCase {
         let lifetime = FootprintLifetime([day])
         XCTAssertEqual(lifetime.days, 1)
         XCTAssertEqual(lifetime.distance, 1100)
+        XCTAssertEqual(lifetime.placeCount, lifetime.places.count)
+        XCTAssertGreaterThan(lifetime.placeCount, 0)
     }
 
     func testQuietHoursWrapMidnightAndOldSettingsStillDecode() throws {
@@ -1005,5 +1050,68 @@ final class FootprintReplayTests: XCTestCase {
         }
         XCTAssertLessThan(largest, 12)
         XCTAssertEqual(last.coordinate.distance(to: b), 0, accuracy: 1)
+    }
+
+    /// Two stops with a route that starts late and ends early, then a third
+    /// place nothing leads to.
+    private var brokenDay: FootprintDay {
+        let start = FootprintTimestamp.date("2026-11-18T08:00:00+00:00")!
+        func at(_ latitude: Double) -> FootprintCoordinate { FootprintCoordinate(latitude: latitude, longitude: 120.2) }
+        func stay(_ latitude: Double, _ from: Double, _ to: Double) -> FootprintStay {
+            FootprintStay(
+                arrival: start.addingTimeInterval(from), departure: start.addingTimeInterval(to),
+                center: at(latitude), source: .recorded
+            )
+        }
+        func trip(_ a: Double, _ b: Double, _ from: Double, _ to: Double) -> FootprintTrip {
+            FootprintTrip(
+                start: start.addingTimeInterval(from), end: start.addingTimeInterval(to), from: at(a), to: at(b),
+                mode: .walk, confidence: 1, distance: at(a).distance(to: at(b)), source: .recorded
+            )
+        }
+        return FootprintDay(date: "2026-11-18", timeZone: "UTC", stays: [
+            stay(23.000, 0, 600), stay(23.020, 1_800, 2_400), stay(23.100, 6_000, 6_600),
+        ], trips: [
+            // Begins 300 m out and gives way to a second piece half way.
+            trip(23.003, 23.010, 700, 1_200), trip(23.010, 23.018, 1_200, 1_700),
+        ])
+    }
+
+    func testReplayIsOneUnbrokenLine() throws {
+        let track = FootprintReplayTrack(day: brokenDay)
+        for (before, after) in zip(track.segments, track.segments.dropFirst()) {
+            let end = try XCTUnwrap(before.path.last), begin = try XCTUnwrap(after.path.first)
+            XCTAssertLessThan(end.distance(to: begin), 1, "\(before.id) to \(after.id)")
+            XCTAssertEqual(after.begins, before.begins + before.lasts, accuracy: 1e-6)
+        }
+        XCTAssertEqual(track.segments.filter { $0.isMove && $0.isEstimated }.count, 1, "only the far gap")
+        let frames = Int(track.duration * 60)
+        var last = try XCTUnwrap(track.sample(0))
+        for frame in 1...frames {
+            let now = try XCTUnwrap(track.sample(Double(frame) / Double(frames)))
+            // 9 km of gap is the longest stretch, at well under 60 m a frame.
+            XCTAssertLessThan(now.coordinate.distance(to: last.coordinate), 60)
+            last = now
+        }
+    }
+
+    func testTravelBetweenStopsKeepsOneSpeed() throws {
+        let track = FootprintReplayTrack(day: brokenDay)
+        let first = try XCTUnwrap(track.segments.firstIndex { $0.isMove })
+        let pieces = track.segments[first...].prefix { $0.isMove }
+        XCTAssertEqual(pieces.count, 2)
+        let begins = pieces.first!.begins, ends = pieces.last!.begins + pieces.last!.lasts
+        func position(_ share: Double) -> FootprintCoordinate {
+            track.sample((begins + (ends - begins) * share) / track.duration)!.coordinate
+        }
+        // Equal times in the middle cover equal ground, across the join of the
+        // two pieces, and pulling away is slower.
+        let steps = stride(from: 0.2, to: 0.75, by: 0.05).map { position($0).distance(to: position($0 + 0.05)) }
+        XCTAssertEqual(steps.min()!, steps.max()!, accuracy: steps.max()! * 0.02)
+        XCTAssertLessThan(position(0).distance(to: position(0.05)), steps.min()! * 0.6)
+    }
+
+    func testAStillMapGetsTheSameJoins() {
+        XCTAssertEqual(FootprintReplayTrack.joins(day: brokenDay).count, 3)
     }
 }

@@ -60,6 +60,9 @@ them. No IDFA, no IDFV, no account, no email.
 | `trip_import_succeeded` | L1 | `kind`: link, text, screenshot |
 | `trip_import_failed` | L1 | `reason_class`: not_a_link, link_blocked, link_has_no_text, offline, no_text, no_places, unreadable_reply, ai, other |
 | `trip_stop_added` | L1 | none |
+| `assistant_opened` | L1 | `source`: today, entry, trip, me |
+| `assistant_turn` | L1 | `outcome`: answered, failed, stopped |
+| `assistant_tool` | L1 | `data`: basics, journal, footprint, trips, photos, calendar, web, email, mcp, memory, device (Weather, Home, NFC, Alarms; which one is not sent); `outcome`: done, failed, declined, cancelled |
 | `widget_added` | L1 | none |
 | `live_activity_started` | L1 | none |
 | `app_opened` | L1 | `day_index`: d0, d1, d2_7, d8_30, d31_plus |
@@ -80,6 +83,9 @@ them. No IDFA, no IDFV, no account, no email.
   adding a draft, at most once between two app opens.
 - `tab_viewed` and the welcome pages are iPhone only. On the Mac a session lasts
   until the app is hidden or quits.
+- `assistant_tool` names the kind of data a tool used and how it ended
+  (`declined` when the user said no). Never the question, the reply, the tool's
+  arguments or what it read.
 - `widget_added` is sent once per install, the first time a home or lock screen
   widget is found.
 - `app_opened` counts days from the first launch that had analytics, so an

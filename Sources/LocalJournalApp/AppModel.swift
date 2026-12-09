@@ -224,6 +224,7 @@ private struct PreparedJournalRoot: Sendable {
     var productionBackupProvider: JournalVerifiedProductionBackupProvider?
     var productionAccessSnapshot: JournalProductionAccessSnapshot?
     var authoritativeBranchSnapshot: JournalEntryBranchSnapshot?
+    var verifiedCreationDates: [EntryID: Date]
     var conflictInboxSnapshot: JournalConflictInboxSnapshot?
     var bookmarkData: Data?
     var draftRecoveryStore: JournalDraftRecoveryStore?
@@ -804,6 +805,8 @@ final class JournalAppModel: @unchecked Sendable {
     /// window is enough to keep its hold current.
     private var lastEntryHoldRefreshAt: Date?
     private var verifiedCreationDatesByEntryID: [EntryID: Date] = [:]
+    @ObservationIgnored private let creationDateCache = JournalCreationDateCache()
+    @ObservationIgnored private let branchRefresh = JournalCoalescedRefresh()
     private(set) var entryCreationMetadataGeneration: UInt64 = 0
     private(set) var resolvingAuthoritativeBranchEntryID: EntryID?
     private(set) var conflictInboxSnapshot: JournalConflictInboxSnapshot?
@@ -980,6 +983,7 @@ final class JournalAppModel: @unchecked Sendable {
     private var iCloudActiveInventoryStorageIDs: Set<String> = []
     private var iCloudTrashInventoryStorageIDs: Set<String> = []
     private var iCloudEntryHydrationCoordinator: ICloudEntryHydrationCoordinator?
+    private var isICloudWatchingSuspended = false
     /// Diagnostics only: events that arrived for a root or journal that is no
     /// longer mounted. A steadily rising count means the stream is fenced off.
     private var droppedICloudEntryHydrationEventCount: UInt64 = 0
@@ -4676,6 +4680,7 @@ final class JournalAppModel: @unchecked Sendable {
         )
         iCloudEntryHydrationCoordinator = coordinator
         coordinator.setInteractionActive(isEditorInteractionActive)
+        coordinator.setSuspended(isICloudWatchingSuspended)
         coordinator.start { [weak self] event in
             // Taken as the coordinator emits, before the hop below: a save
             // applied in between must win over a re-read of older files.
@@ -5368,7 +5373,7 @@ final class JournalAppModel: @unchecked Sendable {
         productionBackupProvider = nil
         timelineCatalogPublisher = nil
         productionAccessSnapshot = nil
-        setAuthoritativeBranchSnapshot(nil)
+        setAuthoritativeBranchSnapshot(nil, creationDates: [:])
         resolvingAuthoritativeBranchEntryID = nil
         conflictInboxSnapshot = nil
         importingConflictOccurrenceToken = nil
@@ -12652,6 +12657,7 @@ final class JournalAppModel: @unchecked Sendable {
         var appliedRoot: PreparedJournalRoot?
         var appliedRepositorySessionID: JournalRepositorySessionID?
         var authorizedRepositorySession: JournalRepositorySession?
+        let creationDateCache = creationDateCache
         let outcome = await rootCoordinator.transition(
             to: candidateCoordinatorID,
             validate: {
@@ -12908,6 +12914,8 @@ final class JournalAppModel: @unchecked Sendable {
                             productionBackupProvider: productionBackupProvider,
                             productionAccessSnapshot: productionAccess,
                             authoritativeBranchSnapshot: authoritativeBranches,
+                            verifiedCreationDates: authoritativeBranches?
+                                .verifiedCreationDates(cache: creationDateCache) ?? [:],
                             conflictInboxSnapshot: conflictInboxSnapshot,
                             bookmarkData: appliedBookmark,
                             draftRecoveryStore: draftRecoveryStore,
@@ -13244,7 +13252,10 @@ final class JournalAppModel: @unchecked Sendable {
         liveProductionWriter = nil
         productionBackupProvider = prepared.productionBackupProvider
         productionAccessSnapshot = prepared.productionAccessSnapshot
-        setAuthoritativeBranchSnapshot(prepared.authoritativeBranchSnapshot)
+        setAuthoritativeBranchSnapshot(
+            prepared.authoritativeBranchSnapshot,
+            creationDates: prepared.verifiedCreationDates
+        )
         resolvingAuthoritativeBranchEntryID = nil
         conflictInboxSnapshot = prepared.conflictInboxSnapshot
         journalRepositoryRootID = prepared.repositoryRootID
@@ -14443,6 +14454,13 @@ final class JournalAppModel: @unchecked Sendable {
                 try? await self.scheduler.sleep(nanoseconds: interval)
             }
         }
+    }
+
+    /// Stops watching iCloud while in background; see
+    /// `ICloudEntryHydrationCoordinator.setSuspended`.
+    func setICloudWatchingSuspended(_ suspended: Bool) {
+        isICloudWatchingSuspended = suspended
+        iCloudEntryHydrationCoordinator?.setSuspended(suspended)
     }
 
     func stopJournalSafetyMonitoring() {
@@ -15873,7 +15891,15 @@ final class JournalAppModel: @unchecked Sendable {
         return canMutateJournal
     }
 
+    /// Overlapping requests, as when iCloud delivers changes in a burst, share
+    /// one further run instead of each reading the whole history.
     func refreshAuthoritativeBranchSnapshot() async {
+        await branchRefresh.run { [weak self] in
+            await self?.performBranchSnapshotRefresh()
+        }
+    }
+
+    private func performBranchSnapshotRefresh() async {
         guard let expectedRootID = journalRepositoryRootID,
               let repositorySession else { return }
         let expectedRepositorySessionID = repositorySession.id
@@ -15884,13 +15910,16 @@ final class JournalAppModel: @unchecked Sendable {
         } catch {
             result = .failure(error)
         }
+        // Decoded off the main actor; only the finished result is published.
+        let dates = await (try? result.get())?
+            .verifiedCreationDatesOffMain(cache: creationDateCache) ?? [:]
         guard journalRepositoryRootID == expectedRootID,
               self.repositorySession?.id == expectedRepositorySessionID else { return }
         switch result {
         case .success(let snapshot):
-            setAuthoritativeBranchSnapshot(snapshot)
+            setAuthoritativeBranchSnapshot(snapshot, creationDates: dates)
         case .failure(let error):
-            setAuthoritativeBranchSnapshot(nil)
+            setAuthoritativeBranchSnapshot(nil, creationDates: [:])
             statusMessage = error.userSafeDescription
         }
     }
@@ -15969,10 +15998,11 @@ final class JournalAppModel: @unchecked Sendable {
     }
 
     private func setAuthoritativeBranchSnapshot(
-        _ snapshot: JournalEntryBranchSnapshot?
+        _ snapshot: JournalEntryBranchSnapshot?,
+        creationDates: [EntryID: Date]
     ) {
         authoritativeBranchSnapshot = snapshot
-        verifiedCreationDatesByEntryID = snapshot?.verifiedCreationDates() ?? [:]
+        verifiedCreationDatesByEntryID = creationDates
         if entryCreationMetadataGeneration < UInt64.max {
             entryCreationMetadataGeneration += 1
         }

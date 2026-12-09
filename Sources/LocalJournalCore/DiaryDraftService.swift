@@ -35,12 +35,13 @@ public struct DiaryDraftService: Sendable {
         model: String,
         apiKey: String,
         language: String,
-        tone: DiaryDraftTone
+        tone: DiaryDraftTone,
+        fallbacks: [DiaryAIRoute] = []
     ) async throws -> DiaryDraft {
         do {
             return try await draftReportingDetail(
                 context: context, provider: provider, baseURL: baseURL, apiFormat: apiFormat,
-                model: model, apiKey: apiKey, language: language, tone: tone
+                model: model, apiKey: apiKey, language: language, tone: tone, fallbacks: fallbacks
             )
         } catch let failure as DiaryAIFailure {
             throw failure.error
@@ -58,19 +59,16 @@ public struct DiaryDraftService: Sendable {
         apiFormat: DiaryAIAPIFormat? = nil,
         model: String,
         apiKey: String,
-        maxTokens: Int
+        maxTokens: Int,
+        fallbacks: [DiaryAIRoute] = []
     ) async throws -> DiaryDraft {
         do {
-            let client = try Self.client(provider, baseURL: baseURL, apiFormat: apiFormat)
-            let key = try Self.cleaned(apiKey, provider: provider, baseURL: baseURL)
-            let request = try client.structuredRequest(
-                prompt: prompt, schema: schema, schemaName: schemaName,
-                model: model, apiKey: key, maxTokens: maxTokens
+            let first = DiaryAIRoute(provider: provider, baseURL: baseURL, apiFormat: apiFormat, model: model, apiKey: apiKey)
+            return try await send(
+                prompt: prompt, routes: [first] + fallbacks,
+                schema: DiaryAIBridgeRequest.Schema(schema: schema, name: schemaName),
+                maxTokens: maxTokens, timeout: Self.timeout
             )
-            let data = try await send(request, apiKey: key, provider: provider, timeout: Self.timeout)
-            let reply = try client.parse(data)
-            guard !reply.text.isEmpty else { throw DiaryDraftError.emptyResponse }
-            return reply
         } catch let failure as DiaryAIFailure {
             throw failure.error
         }
@@ -85,17 +83,19 @@ public struct DiaryDraftService: Sendable {
         model: String,
         apiKey: String,
         language: String,
-        tone: DiaryDraftTone
+        tone: DiaryDraftTone,
+        fallbacks: [DiaryAIRoute] = []
     ) async throws -> DiaryDraft {
         guard !context.isEmpty else { throw DiaryAIFailure(.noData) }
         let prompt = DiaryDraftPrompt.build(context: context, language: language, tone: tone)
         return try await complete(
             prompt: prompt, provider: provider, baseURL: baseURL, apiFormat: apiFormat,
-            model: model, apiKey: apiKey, maxTokens: Self.maxOutputTokens
+            model: model, apiKey: apiKey, maxTokens: Self.maxOutputTokens, fallbacks: fallbacks
         )
     }
 
-    /// One prompt, one reply, from whichever provider is connected.
+    /// One prompt, one reply, from whichever provider is connected, through
+    /// the OpenMinis bridge; `fallbacks` are asked when it cannot answer.
     func complete(
         prompt: DiaryDraftPrompt,
         provider: DiaryAIProvider,
@@ -104,19 +104,13 @@ public struct DiaryDraftService: Sendable {
         model: String,
         apiKey: String,
         maxTokens: Int,
-        timeout: TimeInterval = DiaryDraftService.timeout
+        timeout: TimeInterval = DiaryDraftService.timeout,
+        fallbacks: [DiaryAIRoute] = []
     ) async throws -> DiaryDraft {
-        do {
-            let client = try Self.client(provider, baseURL: baseURL, apiFormat: apiFormat)
-            let key = try Self.cleaned(apiKey, provider: provider, baseURL: baseURL)
-            let request = try client.draftRequest(prompt: prompt, model: model, apiKey: key, maxTokens: maxTokens)
-            let data = try await send(request, apiKey: key, provider: provider, timeout: timeout)
-            let draft = try client.parse(data)
-            guard !draft.text.isEmpty else { throw DiaryDraftError.emptyResponse }
-            return draft
-        } catch let error as DiaryDraftError {
-            throw DiaryAIFailure(error)
-        }
+        let first = DiaryAIRoute(provider: provider, baseURL: baseURL, apiFormat: apiFormat, model: model, apiKey: apiKey)
+        return try await send(
+            prompt: prompt, routes: [first] + fallbacks, schema: nil, maxTokens: maxTokens, timeout: timeout
+        )
     }
 
     /// Sends one tiny request to a model, so a person can see it answer.
@@ -214,7 +208,7 @@ public struct DiaryDraftService: Sendable {
         }
     }
 
-    private static func cleaned(_ apiKey: String, provider: DiaryAIProvider, baseURL: URL?) throws -> String {
+    static func cleaned(_ apiKey: String, provider: DiaryAIProvider, baseURL: URL?) throws -> String {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         // A server of your own (Ollama) may need no key at all.
         guard !key.isEmpty else {
@@ -304,8 +298,8 @@ public struct DiaryDraftService: Sendable {
     }
 }
 
-/// A redirect would carry the key header to another address.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+/// Keep credentials and request bodies on the original provider endpoint.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,

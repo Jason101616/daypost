@@ -41,7 +41,7 @@ struct FootprintTodayWidget: Widget {
                 .widgetURL(URL(string: "daypost://footprint/today"))
         }
         .configurationDisplayName("Today's Footprint")
-        .description("Today's track, points and distance.")
+        .description("Today's track, distance and places.")
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge,
             .accessoryCircular, .accessoryRectangular, .accessoryInline
@@ -54,9 +54,13 @@ private struct FootprintTodayView: View {
     @Environment(\.widgetFamily) private var family
     var entry: FootprintEntry
 
-    private var points: Int { entry.snapshot?.points ?? 0 }
-    private var distance: String {
-        Measurement(value: entry.snapshot?.distance ?? 0, unit: UnitLength.meters)
+    private var places: Int { entry.snapshot?.stays ?? 0 }
+    private var placesTitle: String { places == 1 ? "place" : "places" }
+    private var distance: String { length(entry.snapshot?.distance ?? 0) }
+    private var weekDistance: String { length(entry.snapshot?.week.reduce(0) { $0 + $1.distance } ?? 0) }
+
+    private func length(_ metres: Double) -> String {
+        Measurement(value: metres, unit: UnitLength.meters)
             .formatted(.measurement(width: .abbreviated, usage: .road))
     }
     private var recording: FootprintWidgetSnapshot.Recording {
@@ -78,8 +82,9 @@ private struct FootprintTodayView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
                     Image(systemName: recording == .recording ? "shoeprints.fill" : "pause.fill").font(.caption2)
-                    Text("\(points)").font(.headline).monospacedDigit().minimumScaleFactor(0.5)
-                    Text("pts").font(.system(size: 9))
+                    // The number, with its unit underneath.
+                    Text(distance.prefix { $0 != " " }).font(.headline).monospacedDigit().minimumScaleFactor(0.5)
+                    Text(distance.drop { $0 != " " }.dropFirst()).font(.system(size: 9))
                 }
                 .padding(4)
             }
@@ -87,7 +92,7 @@ private struct FootprintTodayView: View {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Label("Today", systemImage: "shoeprints.fill").font(.headline).widgetAccentable()
-                Text("\(points) pts · \(distance)").monospacedDigit()
+                Text("\(distance) · \(places) \(placesTitle)").monospacedDigit()
                 Text(status.title).foregroundStyle(.secondary)
             }
             .lineLimit(1)
@@ -95,7 +100,7 @@ private struct FootprintTodayView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .containerBackground(for: .widget) {}
         case .accessoryInline:
-            Label("Today · \(points) pts · \(distance)", systemImage: "shoeprints.fill")
+            Label("Today · \(distance) · \(places) \(placesTitle)", systemImage: "shoeprints.fill")
                 .containerBackground(for: .widget) {}
         case .systemMedium:
             HStack(spacing: 0) {
@@ -103,9 +108,9 @@ private struct FootprintTodayView: View {
                     .frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 8) {
                     header
-                    figure("\(points)", "points")
                     figure(distance, "distance")
-                    figure("\(entry.snapshot?.stays ?? 0)", "stays")
+                    figure("\(places)", placesTitle)
+                    figure(weekDistance, "last 7 days")
                 }
                 .padding(14)
                 .frame(width: 138, alignment: .leading)
@@ -116,9 +121,9 @@ private struct FootprintTodayView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     header
                     HStack {
-                        figure("\(points)", "points").frame(maxWidth: .infinity, alignment: .leading)
                         figure(distance, "distance").frame(maxWidth: .infinity, alignment: .leading)
-                        figure("\(entry.snapshot?.stays ?? 0)", "stays").frame(maxWidth: .infinity, alignment: .leading)
+                        figure("\(places)", placesTitle).frame(maxWidth: .infinity, alignment: .leading)
+                        figure(weekDistance, "last 7 days").frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(14)
@@ -132,9 +137,9 @@ private struct FootprintTodayView: View {
             VStack(alignment: .leading, spacing: 6) {
                 header
                 Spacer(minLength: 0)
-                Text("\(points)").font(.system(size: 36, weight: .heavy, design: .rounded)).monospacedDigit()
-                Text("track points").font(.caption2).opacity(0.65)
-                Text(distance).font(.headline).monospacedDigit()
+                Text(distance).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("today").font(.caption2).opacity(0.65)
+                Text("\(places) \(placesTitle)").font(.headline).monospacedDigit()
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)

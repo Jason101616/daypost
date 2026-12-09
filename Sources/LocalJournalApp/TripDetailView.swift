@@ -32,6 +32,7 @@ struct TripDetailView: View {
     @State private var optimising: DaySlot?
     @State private var showingForm = false
     @State private var importing = false
+    @State private var asking = false
     @State private var confirmingDelete = false
 
     @State private var layer = TripLayer.both
@@ -204,7 +205,7 @@ struct TripDetailView: View {
             trip: trip, optimisingDay: Binding(get: { optimising?.id }, set: { optimising = $0.map(DaySlot.init) }),
             showingForm: $showingForm, importing: $importing, confirmingDelete: $confirmingDelete,
             isRemarking: Binding(get: { remarking != nil }, set: { if !$0 { remarking = nil } }),
-            remarkText: $remarkText, saveRemark: saveRemark,
+            asking: $asking, remarkText: $remarkText, saveRemark: saveRemark,
             optimised: { undo = Undo(message: "Route reordered", before: $0) },
             delete: {
                 Task {
@@ -901,6 +902,21 @@ struct TripDetailView: View {
                         }
                     }
                 } else {
+                    Button { asking = true } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles").foregroundStyle(Trail.colors[2])
+                            Text("Ask anything…").foregroundStyle(Color(white: 0.52))
+                            Spacer(minLength: 0)
+                        }
+                        .font(.footnote.weight(.bold))
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: 220, minHeight: 48)
+                        .background(.white, in: Capsule())
+                        .shadow(color: .black.opacity(0.15), radius: 5, y: 2)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("trip-ask")
                     pill("Edit", symbol: "checklist", id: "trip-edit") { isSelecting = true }
                     Menu {
                         Button("Add a place", systemImage: "mappin.and.ellipse") {
@@ -1114,6 +1130,7 @@ private struct TripPlanDialogs: ViewModifier {
     @Binding var importing: Bool
     @Binding var confirmingDelete: Bool
     @Binding var isRemarking: Bool
+    @Binding var asking: Bool
     @Binding var remarkText: String
     var saveRemark: () -> Void
     var optimised: (Trip) -> Void
@@ -1130,7 +1147,12 @@ private struct TripPlanDialogs: ViewModifier {
                 TripFormSheet(trip: trip).tripSheetSize(height: 560)
             }
             .sheet(isPresented: $importing) {
-                TripImportView(target: trip, initialText: nil) { _ in }
+                TripChatView(target: trip) { _ in }
+                    .environment(model)
+                    .tripSheetSize()
+            }
+            .sheet(isPresented: $asking) {
+                TripChatView(target: trip, asking: true) { _ in }
                     .environment(model)
                     .tripSheetSize()
             }

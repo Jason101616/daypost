@@ -77,7 +77,7 @@ struct TripCreateView: View {
         .foregroundStyle(FootprintPalette.ink)
         .preferredColorScheme(.light)
         .sheet(item: $planning) { brief in
-            TripImportView(target: nil, initialText: nil, brief: brief, onKept: { dismiss() }) { id in
+            TripChatView(target: nil, brief: brief, onKept: { dismiss() }) { id in
                 dismiss()
                 onSaved(id)
             }

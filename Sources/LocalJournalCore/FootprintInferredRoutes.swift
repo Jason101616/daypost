@@ -27,7 +27,8 @@ public struct FootprintLeg: Equatable, Identifiable, Sendable {
     public static func mode(distance: Double, duration: TimeInterval) -> Mode {
         guard duration > 0 else { return distance > longestRoad ? .flight : .drive }
         let kilometresPerHour = distance / duration * 3.6
-        if kilometresPerHour > 250 { return .flight }
+        // Over a short way a speed like this is a bad fix or a fast train.
+        if kilometresPerHour > 250, distance >= 150_000 { return .flight }
         // A short hop with a long wait is still a walk; a long one is not.
         return kilometresPerHour <= 6 && distance <= 5_000 ? .walk : .drive
     }
@@ -42,7 +43,8 @@ public struct FootprintLeg: Equatable, Identifiable, Sendable {
         let stays = day.stays.sorted { $0.arrival < $1.arrival }
         return zip(stays, stays.dropFirst()).compactMap { a, b in
             let leg = FootprintLeg(from: a, to: b)
-            guard leg.straightDistance > shortest else { return nil }
+            guard leg.straightDistance > shortest,
+                  leg.duration >= 60 || leg.straightDistance >= 1_000 else { return nil }
             let covered = day.trips.contains { $0.start < leg.end && leg.start < $0.end }
             return covered ? nil : leg
         }

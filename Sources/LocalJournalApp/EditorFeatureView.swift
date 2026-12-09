@@ -732,6 +732,15 @@ struct DayDetailView: View {
                   FootprintRouter.shared.takeDraftRequest(for: draftDate) else { return }
             presentSheet(.aiDraft)
         }
+        .task(id: "\(loadedDraftEntryID)|\(model.canEditSelectedEntry)|\(FootprintRouter.shared.insertRequest != nil)") {
+            guard FootprintRouter.shared.insertRequest != nil, model.canEditSelectedEntry else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled, model.canEditSelectedEntry,
+                  let text = FootprintRouter.shared.takeInsertRequest(for: draftDate) else { return }
+            Analytics.shared.log(draft.isEmpty ? .entryCreated(source: .aiDraft) : .entryEdited(source: .aiDraft))
+            insertSnippet(text)
+            saveDraft(quiet: true)
+        }
         .onChange(of: model.selectedEntry.id) { _, newEntryID in
             guard newEntryID != loadedDraftEntryID else { return }
             guard !shouldPreserveDraftAcrossRootTransition else { return }

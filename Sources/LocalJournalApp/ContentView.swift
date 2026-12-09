@@ -284,6 +284,7 @@ struct ContentView: View {
                 openMobileEditor()
             }
         }
+        .modifier(AssistantPresentation(model: model))
         .modifier(MobileTabRouting(
             router: footprintRouter,
             isEditing: selectedTab == .editor,
@@ -378,6 +379,7 @@ struct ContentView: View {
                 macShowsEditor = true
             }
         }
+        .modifier(AssistantPresentation(model: model))
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 920, minHeight: 640)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -648,6 +650,12 @@ private struct JournalSafetyMonitoring: ViewModifier {
             .onChange(of: model.lastSavedAt) { _, _ in
                 Task { await model.refreshJournalSafetyScan() }
             }
+            #if os(iOS)
+            // From the start, so a launch into background watches nothing.
+            .onChange(of: scenePhase, initial: true) { _, newPhase in
+                model.setICloudWatchingSuspended(newPhase == .background)
+            }
+            #endif
             .onChange(of: scenePhase) { _, newPhase in
                 switch newPhase {
                 case .background:

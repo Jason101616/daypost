@@ -58,12 +58,23 @@ public struct FootprintRecorderEngine: Codable, Equatable, Sendable {
     }
 
     /// Metres between saved fixes on the move, and the accuracy needed for one
-    /// to count towards that.
-    static func spacing(_ detail: FootprintRecordingDetail) -> (metres: Double, accuracy: Double) {
+    /// to count towards that. Balanced spreads out with speed, so a fast ride
+    /// costs a point every few seconds rather than every second.
+    static func spacing(_ detail: FootprintRecordingDetail, speed: Double? = nil) -> (metres: Double, accuracy: Double) {
         switch detail {
         case .placesOnly: (150, 150)
-        case .balanced: (30, 65)
+        case .balanced: (min(max(25 + 3 * max(speed ?? 0, 0), 30), 120), 65)
         case .precise: (12, 40)
+        }
+    }
+
+    /// How far Core Location should wait before reporting again while moving;
+    /// nil asks for every fix. In 20 m steps, below the saved spacing.
+    public static func distanceFilter(_ detail: FootprintRecordingDetail, speed: Double?) -> Double? {
+        switch detail {
+        case .placesOnly: 100
+        case .balanced: max((spacing(detail, speed: speed).metres * 2 / 3 / 20).rounded(.down) * 20, 20)
+        case .precise: nil
         }
     }
 
@@ -78,7 +89,7 @@ public struct FootprintRecorderEngine: Codable, Equatable, Sendable {
         if phase == .sleeping {
             return elapsed >= Self.restingInterval || distance > max(Self.leaveDistance, accuracy)
         }
-        let wanted = Self.spacing(detail)
+        let wanted = Self.spacing(detail, speed: point.speed)
         return elapsed >= Self.movingInterval || (accuracy <= wanted.accuracy && distance >= wanted.metres)
     }
 
@@ -199,8 +210,8 @@ public struct FootprintRecordingSettings: Codable, Equatable, Sendable {
     }
 
     public static func untilTomorrow(from now: Date, calendar: Calendar = .current) -> Date {
-        let interval = FootprintCalendar.interval(
-            ofDay: FootprintCalendar.dayString(for: now, in: calendar.timeZone), in: calendar.timeZone
+        let interval = FootprintCalendar.recordInterval(
+            ofDay: FootprintCalendar.recordDayString(for: now, in: calendar.timeZone), in: calendar.timeZone
         )
         return interval?.end ?? now.addingTimeInterval(86_400)
     }

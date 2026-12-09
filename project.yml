@@ -13,6 +13,10 @@ settings:
     SWIFT_VERSION: "6.0"
     CODE_SIGN_STYLE: Automatic
 packages:
+  # Ported from OpenMinis (GPL-3.0); Core reaches AI providers through its
+  # bridge. See ThirdParty/OpenMinis/UPSTREAM.md.
+  OpenMinis:
+    path: ThirdParty/OpenMinis
   # Linked into the shipping apps; used only when built with ANALYTICS.
   TelemetryDeck:
     url: https://github.com/TelemetryDeck/SwiftSDK
@@ -58,6 +62,8 @@ targets:
       - path: Sources/LocalJournalCore
     dependencies:
       - sdk: libsqlite3.tbd
+      - package: OpenMinis
+        product: OpenMinisProviders
     settings:
       base:
         PRODUCT_NAME: LocalJournalCore
@@ -74,6 +80,8 @@ targets:
       - path: Sources/LocalJournalCore
     dependencies:
       - sdk: libsqlite3.tbd
+      - package: OpenMinis
+        product: OpenMinisProviders
     settings:
       base:
         PRODUCT_NAME: LocalJournalCore
@@ -212,13 +220,15 @@ targets:
       - path: Sources/LocalJournalCoreChecks
     dependencies:
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
     settings:
       base:
         PRODUCT_NAME: LocalJournalCoreChecks
         PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalCoreChecks
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
-        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path @executable_path/PackageFrameworks"
   LocalJournalCoreTests-iOS:
     type: bundle.unit-test
     platform: iOS
@@ -227,6 +237,9 @@ targets:
       - path: Tests/LocalJournalCoreTests
     dependencies:
       - target: LocalJournalCore-iOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
       - target: LocalJournalCoreInternalSupport-iOS
       - target: LocalJournalUITestFixtureSupport-iOS
     settings:
@@ -243,6 +256,9 @@ targets:
       - path: Tests/LocalJournalCoreTests
     dependencies:
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
       - target: LocalJournalCoreInternalSupport-macOS
       - target: LocalJournalUITestFixtureSupport-macOS
       - target: LocalJournalCoreChecks-macOS
@@ -263,6 +279,9 @@ targets:
       - target: LocalJournalCloudKit-iOS
       - target: LocalJournalCloudKitInternalSupport-iOS
       - target: LocalJournalCore-iOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
     settings:
       base:
         PRODUCT_NAME: LocalJournalCloudKitTests
@@ -278,6 +297,9 @@ targets:
       - target: LocalJournalCloudKit-macOS
       - target: LocalJournalCloudKitInternalSupport-macOS
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
     settings:
       base:
         PRODUCT_NAME: LocalJournalCloudKitTests
@@ -293,6 +315,9 @@ targets:
       - target: LocalJournalCloudKitInternalSupport-iOS
       - target: LocalJournalCloudKit-iOS
       - target: LocalJournalCore-iOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
     settings:
       base:
         PRODUCT_NAME: LocalJournalCloudKitAudit
@@ -300,7 +325,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Config/LocalJournalCloudKitAudit-iOS.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: LocalJournal CloudKit Audit
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_AUDIT"
         TARGETED_DEVICE_FAMILY: "1"
   LocalJournalCloudKitAudit-macOS:
@@ -313,6 +338,9 @@ targets:
       - target: LocalJournalCloudKitInternalSupport-macOS
       - target: LocalJournalCloudKit-macOS
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
     settings:
       base:
         PRODUCT_NAME: LocalJournalCloudKitAudit
@@ -321,7 +349,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: LocalJournal CloudKit Audit
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_AUDIT"
   DaypostWidgets-iOS:
     type: app-extension
@@ -351,6 +379,42 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  DaypostShare-iOS:
+    type: app-extension
+    platform: iOS
+    productName: DaypostShare
+    sources:
+      - path: Sources/DaypostShare
+      # Upstream's share rules; Foundation only, also compiled into the apps.
+      - path: ThirdParty/OpenMinis/Sources/OpenMinisProviders/Upstream/Share
+    settings:
+      base:
+        PRODUCT_NAME: DaypostShare
+        PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal.share
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        # Upstream's extension code, unchanged, is Swift 5.
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_ENTITLEMENTS: Config/DaypostShare.entitlements
+    info:
+      path: Config/DaypostShare-Info.plist
+      properties:
+        DaypostBundleIDPrefix: "$(DAYPOST_BUNDLE_ID_PREFIX)"
+        DaypostICloudContainer: "$(DAYPOST_ICLOUD_CONTAINER)"
+        DaypostAppGroup: "$(DAYPOST_APP_GROUP)"
+        CFBundleDisplayName: Daypost
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsMovieWithMaxCount: 5
+              NSExtensionActivationSupportsFileWithMaxCount: 5
   LocalJournal-iOS:
     type: application
     platform: iOS
@@ -358,13 +422,18 @@ targets:
     sources:
       - path: Sources/LocalJournalApp
       - path: Sources/DaypostShared
+      - path: ThirdParty/OpenMinis/Sources/OpenMinisProviders/Upstream/Share
       - path: Sources/DaypostShortcuts
       - path: Sources/LocalJournalOfficial
     dependencies:
       - target: LocalJournalCore-iOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
       - target: LocalJournalCloudKit-iOS
       - package: TelemetryDeck
       - target: DaypostWidgets-iOS
+      - target: DaypostShare-iOS
     settings:
       base:
         PRODUCT_NAME: LocalJournal
@@ -373,8 +442,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: Config/LocalJournal-iOS.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: "$(LOCALJOURNAL_DISPLAY_NAME)"
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_SUPPORT $(DAYPOST_ANALYTICS_CONDITION)"
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_SUPPORT DAYPOST_DEVICE_KITS $(DAYPOST_ANALYTICS_CONDITION)"
         OTHER_LDFLAGS: "$(inherited) -u _LocalJournalOfficialCloudKitFoundationLinkAnchor"
     info:
       path: Config/LocalJournal-iOS-Info.plist
@@ -410,11 +479,17 @@ targets:
               public.filename-extension: [kml]
               public.mime-type: application/vnd.google-earth.kml+xml
         LSSupportsOpeningDocumentsInPlace: false
-        NSLocationWhenInUseUsageDescription: Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        NSLocationWhenInUseUsageDescription: Daypost records where you go to build your footprint. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint. If you ask the Assistant where you are, it sends your current location to your own AI provider.
         NSLocationAlwaysAndWhenInUseUsageDescription: With Always access, Daypost keeps your footprint while the app is closed. Locations stay on this iPhone and in your own iCloud, never on a Daypost server. You can pause, stop or delete any day in Footprint.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal
+            CFBundleURLSchemes: [daypost]
         NSSupportsLiveActivities: true
-        NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.
+        NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Only when you turn on the Assistant's Health tool and allow it in a chat does Daypost read the Health data you ask about and send it to the AI provider you set up. Health data is never used for advertising or analytics.
         NSHealthUpdateUsageDescription: Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.
+        NSFaceIDUsageDescription: Daypost uses Face ID only when you turn on its lock, to open the app or a locked Assistant chat.
+        NSMicrophoneUsageDescription: Daypost listens only while you dictate to the Assistant. Speech is recognized on this iPhone and the audio never leaves it.
+        NSSpeechRecognitionUsageDescription: Daypost turns your dictation, and audio files you ask the Assistant to transcribe, into text, on this iPhone only.
         NSMotionUsageDescription: Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.
         NSLocationTemporaryUsageDescriptionDictionary:
           Footprint: Precise locations keep your places from being kilometres off.
@@ -424,7 +499,13 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
         UIUserInterfaceStyle: Light
-        NSPhotoLibraryUsageDescription: Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        NSPhotoLibraryUsageDescription: Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud. If you ask the Assistant, it looks at the photos it needs and sends small copies to your own AI provider.
+        NSCalendarsFullAccessUsageDescription: When you ask the Assistant, Daypost reads your calendar to answer, and adds an event only after you confirm it. What it reads goes to your own AI provider.
+        NSRemindersFullAccessUsageDescription: When you ask the Assistant, Daypost reads your reminders to answer, and adds one only after you confirm it. What it reads goes to your own AI provider.
+        NSHomeKitUsageDescription: When you ask the Assistant, Daypost reads your Home accessories and scenes to answer, and changes one or runs a scene only after you confirm it. Names, rooms and states it reads go to your own AI provider.
+        NFCReaderUsageDescription: When you ask the Assistant, Daypost reads the NFC tag you hold to your iPhone, or writes one after you confirm it. What a tag holds goes to your own AI provider.
+        NSAlarmKitUsageDescription: When you ask the Assistant, Daypost sets alarms and timers, each only after you confirm it.
+        NSAppleMusicUsageDescription: When you ask the Assistant, Daypost searches your music library and plays what you confirm. Titles and artists it finds go to your own AI provider.
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSDocumentsFolderUsageDescription: Daypost stores Markdown and JSON journal files in its iCloud container.
         UISupportedInterfaceOrientations:
@@ -461,15 +542,19 @@ targets:
     sources:
       - path: Sources/LocalJournalApp
       - path: Sources/DaypostShared
+      - path: ThirdParty/OpenMinis/Sources/OpenMinisProviders/Upstream/Share
     dependencies:
       - target: LocalJournalCore-iOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
     settings:
       base:
         PRODUCT_NAME: LocalJournalFree
         PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalFree
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_CFBundleDisplayName: LocalJournal Free
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
     info:
       path: Config/LocalJournal-iOS-Free-Info.plist
       properties:
@@ -508,6 +593,12 @@ targets:
         NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.
         NSHealthUpdateUsageDescription: Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal
+            CFBundleURLSchemes: [daypost]
+        NSFaceIDUsageDescription: LocalJournal uses Face ID only when you turn on its lock, to open the app or a locked Assistant chat.
+        NSMicrophoneUsageDescription: LocalJournal listens only while you dictate to the Assistant. Speech is recognized on this iPhone and the audio never leaves it.
+        NSSpeechRecognitionUsageDescription: LocalJournal turns your dictation, and audio files you ask the Assistant to transcribe, into text, on this iPhone only.
         NSMotionUsageDescription: Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.
         NSLocationTemporaryUsageDescriptionDictionary:
           Footprint: Precise locations keep your places from being kilometres off.
@@ -516,7 +607,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UIUserInterfaceStyle: Light
-        NSPhotoLibraryUsageDescription: LocalJournal reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        NSPhotoLibraryUsageDescription: LocalJournal reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud. If you ask the Assistant, it looks at the photos it needs and sends small copies to your own AI provider.
+        NSCalendarsFullAccessUsageDescription: When you ask the Assistant, LocalJournal reads your calendar to answer, and adds an event only after you confirm it. What it reads goes to your own AI provider.
+        NSRemindersFullAccessUsageDescription: When you ask the Assistant, LocalJournal reads your reminders to answer, and adds one only after you confirm it. What it reads goes to your own AI provider.
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSDocumentsFolderUsageDescription: LocalJournal stores Markdown and JSON journal files locally in this free-provisioning build.
         UISupportedInterfaceOrientations:
@@ -552,15 +645,19 @@ targets:
     sources:
       - path: Sources/LocalJournalApp
       - path: Sources/DaypostShared
+      - path: ThirdParty/OpenMinis/Sources/OpenMinisProviders/Upstream/Share
     dependencies:
       - target: LocalJournalCore-iOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
       - target: LocalJournalUITestFixtureSupport-iOS
     settings:
       base:
         PRODUCT_NAME: LocalJournalUITestHost
         PRODUCT_BUNDLE_IDENTIFIER: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournalUITestHost
         INFOPLIST_KEY_CFBundleDisplayName: LocalJournal UI Test Host
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) UI_TEST_SUPPORT"
     info:
       path: Config/LocalJournal-iOS-UITestHost-Info.plist
@@ -600,6 +697,12 @@ targets:
         NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: Daypost reads your workouts and their routes to add them to your footprint. Health data stays on this iPhone.
         NSHealthUpdateUsageDescription: Daypost never writes to Health. iOS asks apps that read workouts to describe write access too; Daypost only reads your workouts and routes.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(DAYPOST_BUNDLE_ID_PREFIX).LocalJournal
+            CFBundleURLSchemes: [daypost]
+        NSFaceIDUsageDescription: Daypost uses Face ID only when you turn on its lock, to open the app or a locked Assistant chat.
+        NSMicrophoneUsageDescription: Daypost listens only while you dictate to the Assistant. Speech is recognized on this iPhone and the audio never leaves it.
+        NSSpeechRecognitionUsageDescription: Daypost turns your dictation, and audio files you ask the Assistant to transcribe, into text, on this iPhone only.
         NSMotionUsageDescription: Daypost counts your steps to show them beside the day's distance. The counts stay on this iPhone.
         NSLocationTemporaryUsageDescriptionDictionary:
           Footprint: Precise locations keep your places from being kilometres off.
@@ -625,6 +728,9 @@ targets:
       - path: Sources/LocalJournalOfficial
     dependencies:
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
       - target: LocalJournalCloudKit-macOS
       - package: TelemetryDeck
     settings:
@@ -636,7 +742,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "$(LOCALJOURNAL_DISPLAY_NAME)"
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         INFOPLIST_KEY_NSHighResolutionCapable: YES
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_CLOUDKIT_SUPPORT $(DAYPOST_ANALYTICS_CONDITION)"
         OTHER_LDFLAGS: "$(inherited) -u _LocalJournalOfficialCloudKitFoundationLinkAnchor"
     info:
@@ -678,7 +784,9 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSPrincipalClass: NSApplication
         NSHighResolutionCapable: true
-        NSPhotoLibraryUsageDescription: Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        NSPhotoLibraryUsageDescription: Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud. If you ask the Assistant, it looks at the photos it needs and sends small copies to your own AI provider.
+        NSCalendarsFullAccessUsageDescription: When you ask the Assistant, Daypost reads your calendar to answer, and adds an event only after you confirm it. What it reads goes to your own AI provider.
+        NSRemindersFullAccessUsageDescription: When you ask the Assistant, Daypost reads your reminders to answer, and adds one only after you confirm it. What it reads goes to your own AI provider.
         NSDocumentsFolderUsageDescription: Daypost stores Markdown and JSON journal files in its iCloud container.
         NSDesktopFolderUsageDescription: Daypost may open external media folders you choose.
         NSRemovableVolumesUsageDescription: Daypost can index media from an external SSD folder you choose.
@@ -711,6 +819,9 @@ targets:
       - path: Sources/DaypostShared
     dependencies:
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
       - target: LocalJournalUITestFixtureSupport-macOS
     settings:
       base:
@@ -720,7 +831,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: LocalJournal Mac UI Test Host
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         INFOPLIST_KEY_NSHighResolutionCapable: YES
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) UI_TEST_SUPPORT LOCALJOURNAL_MAC_UI_TEST_HOST"
     info:
       path: Config/LocalJournal-macOS-UITestHost-Info.plist
@@ -742,6 +853,9 @@ targets:
       - path: Sources/DaypostShared
     dependencies:
       - target: LocalJournalCore-macOS
+      - package: OpenMinis
+        product: OpenMinisProviders
+        embed: true
     settings:
       base:
         PRODUCT_NAME: LocalJournalLocal
@@ -750,7 +864,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: LocalJournal Local
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         INFOPLIST_KEY_NSHighResolutionCapable: YES
-        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Daypost"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LOCALJOURNAL_LOCAL_BUILD"
     info:
       path: Config/LocalJournal-macOS-Local-Info.plist
@@ -788,7 +902,9 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSPrincipalClass: NSApplication
         NSHighResolutionCapable: true
-        NSPhotoLibraryUsageDescription: LocalJournal Local reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.
+        NSPhotoLibraryUsageDescription: LocalJournal Local reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud. If you ask the Assistant, it looks at the photos it needs and sends small copies to your own AI provider.
+        NSCalendarsFullAccessUsageDescription: When you ask the Assistant, LocalJournal Local reads your calendar to answer, and adds an event only after you confirm it. What it reads goes to your own AI provider.
+        NSRemindersFullAccessUsageDescription: When you ask the Assistant, LocalJournal Local reads your reminders to answer, and adds one only after you confirm it. What it reads goes to your own AI provider.
         NSDocumentsFolderUsageDescription: LocalJournal Local stores Markdown and JSON journal files in its isolated local data folder.
         NSDesktopFolderUsageDescription: LocalJournal Local may open external media folders you choose.
         NSRemovableVolumesUsageDescription: LocalJournal Local can index media from an external SSD folder you choose.

@@ -911,8 +911,8 @@ final class OpenAIProvider: LLMProvider {
         // [T-ios-openai-body-oom] Second gate: dynamic headroom. The fixed
         // ceiling above assumes the process still has ~100MB to spare, but the
         // crash population is exactly the sessions that have already eaten most
-        // of the footprint budget — TestFlight BJhH4xxkZcrKGOmwgHZ3Ez (1.13(14))
-        // aborted in __CFReallocationFailed on a body well under the ceiling.
+        // of the footprint budget —
+        // a build aborted in __CFReallocationFailed on a body well under the ceiling.
         // Serializing costs ~3x the body at peak (source dict + old buffer +
         // doubled new buffer), so require that much headroom from the kernel's
         // own accounting before committing. The 4MB floor keeps ordinary text

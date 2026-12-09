@@ -17,11 +17,7 @@ private extension FootprintUnits {
 final class FootprintLiveActivityController {
     static let shared = FootprintLiveActivityController()
     static let enabledKey = "footprint.liveActivity.off"
-    private static let spacing: TimeInterval = 60
-    private static let pointStep = 10
-    private var pendingPoints = 0
-
-    private var lastUpdate = Date.distantPast
+    private var throttle = FootprintSnapshotThrottle()
     private var isUpdating = false
     private var mayStartInBackground = false
     /// Asked for while an update was under way.
@@ -59,17 +55,15 @@ final class FootprintLiveActivityController {
     /// Starts, updates or ends the activity to match the recorder. Updates are
     /// spaced out; a change of state goes at once.
     func refresh(now immediately: Bool = false) {
-        if !immediately { pendingPoints += 1 }
-        // Once a minute, or sooner after ten new points.
-        guard immediately || Date().timeIntervalSince(lastUpdate) >= Self.spacing || pendingPoints >= Self.pointStep
-        else { return }
+        // However fast new points arrive, only time earns a routine update.
+        let spacing = UIApplication.shared.applicationState == .background
+            ? FootprintSnapshotThrottle.backgroundActivitySpacing : FootprintSnapshotThrottle.spacing
+        guard throttle.admit(at: Date(), spacing: spacing, immediately: immediately) else { return }
         guard !isUpdating else {
             needsAnother = needsAnother || immediately
             return
         }
         isUpdating = true
-        lastUpdate = Date()
-        pendingPoints = 0
         Task {
             repeat {
                 needsAnother = false
@@ -113,7 +107,7 @@ final class FootprintLiveActivityController {
         let today = await recorder.todayTotals()
         let content = ActivityContent(
             state: FootprintActivityAttributes.ContentState(
-                updated: Date(), points: today.points, distance: FootprintFormat.distance(today.distance),
+                updated: Date(), places: today.places, distance: FootprintFormat.distance(today.distance),
                 height: live?.altitude.map(FootprintUnits.preciseHeight) ?? "—",
                 speed: live?.speed.map(FootprintUnits.speed) ?? "—",
                 isPaused: recorder.settings.isPaused(at: Date())

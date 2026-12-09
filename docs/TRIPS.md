@@ -17,13 +17,21 @@ One readable file per trip, `trips/<id>.trip.json`, beside `entries/` and
 
 - **New trip:** destination, length (dates optional, 30 days at most) and
   preferences, then plan with the user's own AI or by hand.
-- **Import:** text, a link, or up to 6 screenshots. Booking screenshots become
-  flight, train, ferry and stay stops, placed on their dates.
-- **Review:** Select all, a count, "Added" for places the trip already holds,
-  "Replace place"; then add to days, to the trip's **Ideas** list, or to
-  **Saved places** (`trips/saved-places.json`).
-- A trip holds 100 places. Deleting a day moves its places to Ideas.
-- Trip files are schema 2; version 1 files open unchanged.
+- **Import** is a conversation: paste a link or text, or attach up to 6
+  screenshots, and press send. The reply lists the places found; its card opens
+  the **review**.
+- **Review:** all matched places ticked, Select all, a count, "Added" for places
+  the trip already holds, "Replace place"; then **New plan** or **Save places**
+  (`trips/saved-places.json`), or, into an existing trip, **Add to Ideas** or
+  **Add to days**.
+- A new plan from a list of spots starts as ideas, named after their areas. A
+  plan made by AI, dated bookings or a guide of several days arrive on days.
+- Booking screenshots become flight, train, ferry and stay stops.
+- **Ask anything** on a plan sends the question with the plan's names, days and
+  dates (never coordinates, addresses, remarks or booking numbers). Each
+  question stands alone. Suggested places can be reviewed and added.
+- A trip holds 100 places. Trip files are schema 2; version 1 files open
+  unchanged.
 
 ## The plan screen
 
@@ -48,6 +56,7 @@ A trip may have no days at all. The interface calls `toPlan` "Ideas".
 | Directions | The two coordinates of a leg, to Apple; answers cached on this device |
 | Opening a pasted link | A plain HTTPS request, no cookies, no sign-in, nothing cached |
 | Planning a new trip with AI | Destination, number of days, chosen preferences and the language, to the user's own AI provider, after its own consent |
+| Asking about a plan | The question and the plan's names, days, dates and destination, to the user's own AI provider, after its own consent |
 | Picking places out of a guide | The guide's text, the destination city and the language, to the user's own AI provider, after a one-time consent that shows the exact text |
 
 Screenshots are read with Vision on the device; the pictures are never sent.
@@ -69,14 +78,15 @@ Hidden when "Show map and location labels" is off.
 
 - Core: `TripModels`, `TripActuals`, `TripRoutePlanning` (legs, optimiser), `TripStore`, `TripExtraction` (request, schema, parser,
   typed lists), `TripPlaceMatcher`, `TripLinkReader`.
-- App: `TripsView`, `TripDetailView`, `TripEditors`, `TripImportView` and
-  `TripImportModel`, `TripServices` (search, directions, reachability, UI-test
+- App: `TripsView`, `TripDetailView`, `TripEditors`, `TripChatView`,
+  `TripReviewSheet`, `TripImportModel`, `TripServices` (search, directions, reachability, UI-test
   stubs), `TripLibrary`, `TripComponents`.
 
 ## Not yet
 
-A share extension (needs a new target and an App Group), clipboard detection,
-Pages that need JavaScript (no hidden web view), pictures inside a linked page,
+A share extension, clipboard detection, a fact check, chat that remembers earlier
+questions, place photographs, an expense log, a checklist, collaborators,
+pages that need JavaScript (no hidden web view), pictures inside a linked page,
 weather, AI re-planning and sharing.
 
 ## Privacy

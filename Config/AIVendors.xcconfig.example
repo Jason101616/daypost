@@ -2,8 +2,12 @@
 // Config/AIVendors.xcconfig (untracked) and fill in only what a vendor has
 // issued to Daypost. Never use another app's client ID or redirect URI.
 //
-// Each value is: enabled|client id|redirect URI. Anything but YES with a
-// client ID shows "Sign-in coming soon".
+// Each value is:
+//   enabled|client id|redirect URI|authorize URL|token URL|scope
+// all as the vendor issued them to Daypost. Leave the redirect empty for a
+// device-code sign-in; the authorize URL is then the device-code endpoint.
+// Both URLs must be https. No vendor address is built into the app, so
+// anything short of all of this shows "Sign-in coming soon".
 //
 // "//" starts a comment in xcconfig files, so write a URL's slashes as
 // $(SLASH): myapp:$(SLASH)$(SLASH)callback

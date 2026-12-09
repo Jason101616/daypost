@@ -191,6 +191,42 @@ struct DaypostShortcuts: AppShortcutsProvider {
             shortTitle: LocalizedStringResource("Today's Footprint", table: "Shortcuts"),
             systemImageName: "shoeprints.fill"
         )
+        AppShortcut(
+            intent: AskAssistantIntent(),
+            phrases: [
+                "Ask \(.applicationName)",
+                "Ask the \(.applicationName) Assistant",
+                "New \(.applicationName) chat"
+            ],
+            shortTitle: LocalizedStringResource("Ask Assistant", table: "Shortcuts"),
+            systemImageName: "sparkles"
+        )
+        AppShortcut(
+            intent: SendToAssistantIntent(),
+            phrases: [
+                "Send a prompt to \(.applicationName)",
+                "Send to the \(.applicationName) Assistant"
+            ],
+            shortTitle: LocalizedStringResource("Send to Assistant", table: "Shortcuts"),
+            systemImageName: "paperplane"
+        )
+        AppShortcut(
+            intent: ListAssistantChatsIntent(),
+            phrases: [
+                "List \(.applicationName) chats",
+                "Show \(.applicationName) chats"
+            ],
+            shortTitle: LocalizedStringResource("List Chats", table: "Shortcuts"),
+            systemImageName: "list.bullet"
+        )
+        AppShortcut(
+            intent: OpenAssistantChatIntent(),
+            phrases: [
+                "Open a \(.applicationName) chat"
+            ],
+            shortTitle: LocalizedStringResource("Open Chat", table: "Shortcuts"),
+            systemImageName: "bubble.left.and.bubble.right"
+        )
     }
 }
 #endif

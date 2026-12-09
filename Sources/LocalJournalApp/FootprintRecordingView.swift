@@ -46,10 +46,10 @@ enum FootprintRecordedDays {
         var dates: [String] = []
         var cursor = start
         while cursor <= now {
-            dates.append(FootprintCalendar.dayString(for: cursor, in: .current))
+            dates.append(FootprintCalendar.recordDayString(for: cursor, in: .current))
             cursor = cursor.addingTimeInterval(86_400)
         }
-        let today = FootprintCalendar.dayString(for: now, in: .current)
+        let today = FootprintCalendar.recordDayString(for: now, in: .current)
         dates.append(today)
 
         var photos: [FootprintPoint] = []
@@ -62,6 +62,7 @@ enum FootprintRecordedDays {
         let databaseURL = FootprintPointDatabase.defaultURL(journalRootURL: model.store.rootURL)
         let ongoing = recorder.ongoingStayPoint
         let places = recorder.settings.frequentPlaces ?? []
+        let connect = UserDefaults.standard.object(forKey: FootprintStyle.connectKey) as? Double
         // Today first: it is the one being looked at.
         let days = Set(dates).sorted(by: >)
         let result = await Task.detached(priority: .userInitiated) { [photos] () -> (Bool, String) in
@@ -73,7 +74,8 @@ enum FootprintRecordedDays {
             for date in days {
                 do {
                     let outcome = try FootprintImporter.rebuildRecordedDay(
-                        date, database: database, store: store, photos: photos, ongoing: ongoing, places: places
+                        date, database: database, store: store, photos: photos, ongoing: ongoing, places: places,
+                        connectDistance: connect
                     )
                     if date == today, let outcome { note = "today \(outcome)" }
                 } catch {

@@ -39,7 +39,7 @@ public struct DiaryDraftPrompt: Equatable, Sendable {
 
     private static func record(_ context: DiaryDraftContext) -> String {
         let clock = Clock(context: context)
-        var sections = ["Date: \(context.date)\(clock.weekday)\nThe day runs from 04:00 to 04:00 the next morning."]
+        var sections = ["Date: \(context.date)\(clock.weekday)"]
 
         var timeline: [(Date, String)] = context.stays.map { stay in
             (stay.arrival, "\(clock.time(stay.arrival))-\(clock.time(stay.departure)) at \(name(stay.place) ?? "an unnamed place")")

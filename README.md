@@ -19,6 +19,10 @@ modules and file formats.
 - An optional AI draft writes a first version of a day with your own API key
   (Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, Kimi or a compatible
   server).
+- An optional **Assistant**, ported in part from [OpenMinis](https://github.com/OpenMinis/OpenMinis)
+  (GPL-3.0): chat with your own provider, with tools for the journal, Footprint,
+  Trips, Photos, Calendar, Reminders and Health, each asked for first and
+  confirmed before it changes anything. Math in replies is typeset with SwiftMath.
 - Widgets, a Live Activity, Shortcuts and a Control Center switch on iPhone.
 
 [Website](https://jason101616.github.io/daypost-support/) ·
@@ -145,10 +149,10 @@ Please do not distribute a build under the Daypost name or icon.
 | `Sources/LocalJournalCore/` | Journal model, file persistence, footprint parsing, feature state |
 | `Sources/LocalJournalCloudKit/` | CloudKit adapter, linked only by the official targets |
 | `Sources/LocalJournalOfficial/` | Wiring that exists only in the iCloud builds |
-| `Sources/DaypostShared/`, `Sources/DaypostWidgets/` | Live Activity and widget extension |
+| `Sources/DaypostShared/`, `Sources/DaypostWidgets/`, `Sources/DaypostShare/` | Live Activity, widget and share extensions |
 | `Sources/LocalJournalSQLiteIdentityGuard/` | Small C shim that guards SQLite file identity |
 | `Sources/*InternalSupport/`, `*AuditHost/`, `*FixtureSupport/` | Test and audit support |
-| `ThirdParty/OpenMinis/` | AI provider layer ported from OpenMinis; a separate package the app does not link yet |
+| `ThirdParty/OpenMinis/` | AI provider and Assistant layer ported from OpenMinis (GPL-3.0); a local package the apps link |
 | `Tests/` | Core, CloudKit and UI tests |
 | `Config/`, `CloudKitSchema/` | Build settings, entitlements, schema intent |
 | `project.yml` | XcodeGen source of the Xcode project |

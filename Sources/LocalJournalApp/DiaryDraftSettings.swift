@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 enum TripAIPurpose: String, CaseIterable {
-    case importGuide, plan
+    case importGuide, plan, ask
 }
 
 /// Choices for AI drafts. Preferences live in UserDefaults; keys live only
@@ -37,6 +37,10 @@ final class DiaryAISettings {
     private var consentedProviders: Set<DiaryAIProvider> = []
     private var tripConsents: Set<String> = []
     private var hasKey = false
+    /// The fallback order the bridge asks in, after the default provider.
+    private(set) var order: [DiaryAIProvider] {
+        didSet { defaults.set(order.map(\.rawValue), forKey: DiaryAIBridgeConfig.orderKey) }
+    }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored let keys = DiaryAISetupChecker.isScripted ? DiaryAIKeyStore.inMemory() : DiaryAIKeyStore()
@@ -57,6 +61,7 @@ final class DiaryAISettings {
         noticeAccepted = defaults.bool(forKey: "diaryAI.notice.v1") || !consented.isEmpty
         hasDrafted = defaults.bool(forKey: "diaryAI.drafted") || !consented.isEmpty
         isChecklistHidden = defaults.bool(forKey: "diaryAI.checklistHidden")
+        order = DiaryAIBridgeConfig.ordered(defaults.stringArray(forKey: DiaryAIBridgeConfig.orderKey) ?? [])
         for provider in DiaryAIProvider.allCases {
             models[provider] = defaults.string(forKey: Self.key("model", provider))
             addresses[provider] = defaults.string(forKey: Self.key("address", provider))
@@ -68,19 +73,148 @@ final class DiaryAISettings {
             }
         }
         refreshKeyState()
+        // Existing settings move onto the OpenMinis bridge here, at launch.
+        syncBridge()
     }
 
-    var baseURL: URL? {
+    /// Mirrors the providers into the OpenMinis bridge config, which drafts
+    /// and Trips read their fallback order from. Keys stay in the Keychain.
+    private func syncBridge() {
+        let saved = DiaryAIBridgeConfig.savedConnections { [defaults] in defaults.object(forKey: $0) }
+        try? DiaryAIBridgeConfig.sync(active: provider, connections: saved.connections, keys: keys)
+    }
+
+    /// Providers to fall back on, in the bridge's group order, after the
+    /// active one. Only providers the person agreed to send this to are
+    /// asked: drafts when `purpose` is nil, otherwise that Trips purpose.
+    func fallbackRoutes(for purpose: TripAIPurpose? = nil) -> [DiaryAIRoute] {
+        DiaryAIBridgeConfig.routes(keys: keys) { [self] candidate in
+            guard candidate != provider else { return false }
+            if let purpose { return tripConsents.contains(Self.tripConsentKey(candidate, purpose)) }
+            return consentedProviders.contains(candidate)
+        }
+    }
+
+    var baseURL: URL? { baseURL(for: provider) }
+    var address: String { address(for: provider) }
+    var apiFormat: DiaryAIAPIFormat? { apiFormat(for: provider) }
+    private var scope: String? { scope(for: provider) }
+
+    func baseURL(for provider: DiaryAIProvider) -> URL? {
         guard provider.needsBaseURL || provider.acceptsCustomBase else { return nil }
-        return DiaryAIBaseURL.parse(address)
+        return DiaryAIBaseURL.parse(address(for: provider))
     }
 
-    var address: String { addresses[provider] ?? "" }
-    var apiFormat: DiaryAIAPIFormat? {
-        baseURL != nil && provider != .anthropic ? formats[provider] ?? .chatCompletions : nil
+    func address(for provider: DiaryAIProvider) -> String { addresses[provider] ?? "" }
+
+    func apiFormat(for provider: DiaryAIProvider) -> DiaryAIAPIFormat? {
+        baseURL(for: provider) != nil && provider != .anthropic ? formats[provider] ?? .chatCompletions : nil
     }
 
-    private var scope: String? { DiaryAIKeyStore.scope(provider: provider, baseURL: baseURL) }
+    private func scope(for provider: DiaryAIProvider) -> String? {
+        DiaryAIKeyStore.scope(provider: provider, baseURL: baseURL(for: provider))
+    }
+
+    private func storedKey(for provider: DiaryAIProvider) -> String? {
+        keys.key(for: provider, scope: scope(for: provider))
+    }
+
+    /// Finished providers, as the bridge asks them: the default first, then
+    /// the fallback order. Reads `hasKey` so views follow key changes.
+    var connectedProviders: [DiaryAIProvider] {
+        _ = hasKey
+        let finished = order.filter { candidate in
+            guard !pendingProviders.contains(candidate) else { return false }
+            if candidate.needsBaseURL { return baseURL(for: candidate) != nil }
+            return storedKey(for: candidate) != nil || scope(for: candidate) != nil
+        }
+        return finished.filter { $0 == provider } + finished.filter { $0 != provider }
+    }
+
+    func model(for provider: DiaryAIProvider) -> String {
+        let stored = models[provider]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return stored.isEmpty ? provider.defaultModel : stored
+    }
+
+    func maskedKey(for provider: DiaryAIProvider) -> String {
+        guard let key = storedKey(for: provider) else { return "None" }
+        guard key.count >= 16 else { return "••••" }
+        return "\(key.prefix(6))••••\(key.suffix(4))"
+    }
+
+    func label(for provider: DiaryAIProvider) -> String {
+        provider.needsBaseURL || scope(for: provider) != nil
+            ? (baseURL(for: provider)?.host() ?? provider.shortName) : provider.displayName
+    }
+
+    /// The key to send to `provider`. An address of your own may need none.
+    func key(for provider: DiaryAIProvider) -> String? {
+        storedKey(for: provider) ?? (provider.needsBaseURL || scope(for: provider) != nil ? "" : nil)
+    }
+
+    /// The default provider is asked first; the others follow in this order.
+    /// Putting another provider first makes it the default.
+    func reorder(_ providers: [DiaryAIProvider]) {
+        order = DiaryAIBridgeConfig.ordered(providers.map(\.rawValue) + order.map(\.rawValue))
+        if let first = providers.first, first != provider {
+            provider = first
+            refreshKeyState()
+        }
+        syncBridge()
+    }
+
+    func makeDefault(_ provider: DiaryAIProvider) {
+        reorder([provider] + connectedProviders.filter { $0 != provider })
+    }
+
+    /// The models a provider listed when it was last asked, for the picker.
+    func knownModels(for provider: DiaryAIProvider) -> [String] {
+        defaults.stringArray(forKey: Self.listKey(provider, baseURL(for: provider))) ?? provider.suggestedModels
+    }
+
+    /// Asks the provider for its models again; the old list stays on failure.
+    func refreshModels(for provider: DiaryAIProvider) async {
+        let baseURL = baseURL(for: provider)
+        guard let key = key(for: provider),
+              let models = try? await DiaryAISetupChecker.check(provider, baseURL, key), !models.isEmpty
+        else { return }
+        defaults.set(models, forKey: Self.listKey(provider, baseURL))
+    }
+
+    /// The model drafts use: picked here, it is this provider's model and the
+    /// provider becomes the default.
+    func choose(_ model: String, for provider: DiaryAIProvider) {
+        models[provider] = model
+        store(model, "model", provider)
+        makeDefault(provider)
+    }
+
+    func connection(_ provider: DiaryAIProvider, model: String) -> DiaryAIConnection? {
+        guard connectedProviders.contains(provider) else { return nil }
+        return DiaryAIConnection(
+            provider: provider, baseURL: baseURL(for: provider), apiFormat: apiFormat(for: provider), model: model
+        )
+    }
+
+    /// Whether `provider` may be sent this kind of request: drafts when
+    /// `purpose` is nil, otherwise that Trips purpose.
+    func hasConsented(_ provider: DiaryAIProvider, to purpose: TripAIPurpose?) -> Bool {
+        if let purpose { return tripConsents.contains(Self.tripConsentKey(provider, purpose)) }
+        return consentedProviders.contains(provider)
+    }
+
+    /// Given or taken back from the provider's page, after the person has
+    /// read what is sent.
+    func setConsent(_ allowed: Bool, _ provider: DiaryAIProvider, to purpose: TripAIPurpose?) {
+        let key = purpose.map { Self.tripConsentKey(provider, $0) } ?? Self.consentKey(provider)
+        if allowed {
+            if let purpose { tripConsents.insert(Self.tripConsentKey(provider, purpose)) } else { consentedProviders.insert(provider) }
+            defaults.set(true, forKey: key)
+        } else {
+            if let purpose { tripConsents.remove(Self.tripConsentKey(provider, purpose)) } else { consentedProviders.remove(provider) }
+            defaults.removeObject(forKey: key)
+        }
+    }
 
     /// A provider is added: a key is saved, or there is an address of your
     /// own, which may need none.
@@ -99,16 +233,10 @@ final class DiaryAISettings {
     var resumeStep: DiaryAISetupModel.Step { hasProvider && !isEnabled ? .model : .provider }
 
     /// The key to send. An address of your own may need none.
-    var activeKey: String? {
-        keys.key(for: provider, scope: scope) ?? (provider.needsBaseURL || scope != nil ? "" : nil)
-    }
+    var activeKey: String? { key(for: provider) }
 
     /// "sk-ant-••••6f2a": enough to tell two keys apart.
-    var maskedKey: String {
-        guard let key = keys.key(for: provider, scope: scope) else { return "None" }
-        guard key.count >= 16 else { return "••••" }
-        return "\(key.prefix(6))••••\(key.suffix(4))"
-    }
+    var maskedKey: String { maskedKey(for: provider) }
 
     /// "Anthropic · claude-sonnet-5-5", or nil before setup.
     var summary: String? {
@@ -116,14 +244,9 @@ final class DiaryAISettings {
     }
 
     /// What the provider is called in a sentence.
-    var providerLabel: String {
-        provider.needsBaseURL || scope != nil ? (baseURL?.host() ?? provider.shortName) : provider.displayName
-    }
+    var providerLabel: String { label(for: provider) }
 
-    var model: String {
-        let stored = models[provider]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return stored.isEmpty ? provider.defaultModel : stored
-    }
+    var model: String { model(for: provider) }
 
     var hasConsented: Bool { consentedProviders.contains(provider) }
 
@@ -155,22 +278,30 @@ final class DiaryAISettings {
             try keys.save(key, for: provider, scope: scope)
             Analytics.shared.log(.aiSetupStep(step: .keySaved))
         }
-        // A working connection stays as it is until the new one is finished.
-        // Otherwise the checklist shows this provider as added.
-        if !isEnabled {
-            self.provider = provider
+        // A working connection stays as it is until the new one is finished:
+        // a new provider waits for its model. With nothing working yet, the
+        // checklist shows this provider as added.
+        if !isEnabled || !connectedProviders.contains(provider) {
+            if !isEnabled { self.provider = provider }
             store(baseURL?.absoluteString, "address", provider)
             addresses[provider] = baseURL?.absoluteString
             pendingProviders.insert(provider)
             defaults.set(true, forKey: Self.key("pending", provider))
         }
         refreshKeyState()
+        syncBridge()
     }
 
-    /// Makes a finished setup the one drafts use.
+    /// Finishes a provider's setup. It becomes the one drafts use when nothing
+    /// else works yet; otherwise it joins the end of the fallback order.
     private func connect(_ connection: DiaryAIConnection) {
         let provider = connection.provider
-        self.provider = provider
+        let wasConnected = connectedProviders.contains(provider)
+        if !isEnabled || provider == self.provider {
+            self.provider = provider
+        } else if !wasConnected {
+            order = order.filter { $0 != provider }.inserting(provider, after: connectedProviders.last)
+        }
         addresses[provider] = connection.baseURL?.absoluteString
         store(connection.baseURL?.absoluteString, "address", provider)
         formats[provider] = connection.apiFormat
@@ -180,12 +311,17 @@ final class DiaryAISettings {
         pendingProviders.remove(provider)
         defaults.removeObject(forKey: Self.key("pending", provider))
         refreshKeyState()
+        syncBridge()
     }
 
     /// Removes the key and forgets what was agreed for this provider. With no
     /// key left anywhere, the data notice is asked again.
-    func disconnect() throws {
-        try keys.removeKey(for: provider, scope: scope)
+    func disconnect() throws { try disconnect(provider) }
+
+    /// The next provider in the order takes over when the default goes.
+    func disconnect(_ provider: DiaryAIProvider) throws {
+        let next = connectedProviders.first { $0 != provider }
+        try keys.removeKey(for: provider, scope: scope(for: provider))
         consentedProviders.remove(provider)
         defaults.removeObject(forKey: Self.consentKey(provider))
         for purpose in TripAIPurpose.allCases {
@@ -199,11 +335,13 @@ final class DiaryAISettings {
         addresses[provider] = nil
         formats[provider] = nil
         for name in ["model", "address", "format"] { store(nil, name, provider) }
+        if provider == self.provider, let next { self.provider = next }
         refreshKeyState()
         if DiaryAIProvider.allCases.allSatisfy({ keys.key(for: $0) == nil }) {
             noticeAccepted = false
             hasDrafted = false
         }
+        syncBridge()
     }
 
     private func refreshKeyState() {
@@ -211,8 +349,13 @@ final class DiaryAISettings {
     }
 
     /// The setup flow wired to the real provider and the Keychain.
-    func setupModel(startingAt step: DiaryAISetupModel.Step = .provider) -> DiaryAISetupModel {
-        DiaryAISetupModel(
+    func setupModel(
+        for provider: DiaryAIProvider? = nil, startingAt step: DiaryAISetupModel.Step = .provider,
+        importing share: DiaryAIProviderShare? = nil
+    ) -> DiaryAISetupModel {
+        let provider = share?.provider ?? provider ?? self.provider
+        let current = connectedProviders.contains(provider) && (provider != self.provider || isEnabled)
+        return DiaryAISetupModel(
             dependencies: DiaryAISetupDependencies(
                 check: { provider, baseURL, key in
                     do {
@@ -241,11 +384,32 @@ final class DiaryAISettings {
                 acceptNotice: { [self] in noticeAccepted = true }
             ),
             provider: provider,
-            baseURLText: address,
-            apiFormat: formats[provider] ?? .chatCompletions,
-            currentModel: isEnabled ? model : "",
+            baseURLText: share?.baseURL ?? address(for: provider),
+            apiFormat: share?.apiFormat ?? formats[provider] ?? .chatCompletions,
+            currentModel: share?.model ?? (current ? model(for: provider) : ""),
             startingAt: step
         )
+    }
+
+    /// This provider's setup as a file to share: address, format and models,
+    /// never its key.
+    func share(_ provider: DiaryAIProvider) -> DiaryAIProviderShare {
+        DiaryAIProviderShare(
+            provider: provider, label: label(for: provider),
+            baseURL: baseURL(for: provider)?.absoluteString, apiFormat: apiFormat(for: provider),
+            model: model(for: provider), models: knownModels(for: provider)
+        )
+    }
+
+    /// Opens the setup flow filled from a shared file; the key is the
+    /// importer's own. The file's model list is kept for the picker when
+    /// this device has none for that address yet.
+    func setupModel(importing share: DiaryAIProviderShare) -> DiaryAISetupModel {
+        let listKey = Self.listKey(share.provider, DiaryAIBaseURL.parse(share.baseURL ?? ""))
+        if defaults.stringArray(forKey: listKey) == nil, !share.models.isEmpty {
+            defaults.set(share.models, forKey: listKey)
+        }
+        return setupModel(for: share.provider, startingAt: .provider, importing: share)
     }
 
     private func store(_ value: String?, _ name: String, _ provider: DiaryAIProvider) {
@@ -352,6 +516,9 @@ struct DiaryAISettingsSection: View {
     @State private var settings = DiaryAISettings.shared
     @State private var setup: DiaryAISetupModel?
     @State private var managing = false
+    #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+    @State private var showsChatGPT = false
+    #endif
 
     var body: some View {
         GroupBox("AI Diary Draft") {
@@ -367,7 +534,9 @@ struct DiaryAISettingsSection: View {
                         Text(settings.summary ?? "Set up AI")
                             .font(.body.weight(.semibold))
                             .multilineTextAlignment(.leading)
-                        Text(settings.isEnabled ? "Connected" : "Your own key, billed by your provider")
+                        Text(settings.isEnabled
+                            ? (settings.connectedProviders.count > 1 ? "Connected · \(settings.connectedProviders.count) providers" : "Connected")
+                            : "Your own key, billed by your provider")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -379,169 +548,39 @@ struct DiaryAISettingsSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(settings.isEnabled ? "settings-ai-summary" : "settings-ai-setup")
+            #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+            Button("ChatGPT Plan") { showsChatGPT = true }
+                .accessibilityIdentifier("settings-chatgpt-plan")
+            #endif
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("me-row-ai")
         .sheet(item: $setup) { model in
             DiaryAISetupView(model: model, offersDraft: false) { _ in setup = nil }
                 .aiSheetSize()
         }
+        #if os(macOS) && LOCALJOURNAL_LOCAL_BUILD
+        .sheet(isPresented: $showsChatGPT) {
+            DiaryChatGPTPlanView { showsChatGPT = false }
+        }
+        #endif
         .sheet(isPresented: $managing) {
-            DiaryAIManageView { managing = false }
+            DiaryAIProvidersView { managing = false }
                 .aiSheetSize()
         }
     }
 }
 
-/// The connection in detail: change a part of it, check it, or remove it.
-struct DiaryAIManageView: View {
-    var onClose: () -> Void
-
-    private enum Check: Equatable {
-        case idle, checking, connected
-        case failed(String, detail: String?)
-    }
-
-    @State private var settings = DiaryAISettings.shared
-    @State private var setup: DiaryAISetupModel?
-    @State private var test: DiaryAISetupModel?
-    @State private var check = Check.idle
-    @State private var confirmingRemove = false
-    @State private var removeFailed = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Text("AI Diary Draft").font(.headline)
-                HStack {
-                    Button("Done", action: onClose).accessibilityIdentifier("ai-manage-done")
-                    Spacer()
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .overlay(alignment: .bottom) { Divider() }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    row("Provider", settings.providerLabel, id: "ai-manage-provider") { open(.provider) }
-                    row("Model", settings.model, id: "ai-manage-model") { open(.model) }
-                    row("API key", settings.maskedKey, id: "ai-manage-key") { open(.key) }
-                    Picker("Writing tone", selection: $settings.tone) {
-                        Text("Plain").tag(DiaryDraftTone.plain)
-                        Text("Warm").tag(DiaryDraftTone.warm)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.vertical, 10)
-                    .accessibilityIdentifier("settings-ai-tone")
-
-                    HStack(spacing: 10) {
-                        Button(check == .checking ? "Checking…" : "Check connection") { checkConnection() }
-                            .disabled(check == .checking)
-                            .accessibilityIdentifier("ai-manage-check")
-                        Button("Quick Test") { test = settings.setupModel(startingAt: .model) }
-                            .accessibilityIdentifier("ai-manage-test")
-                    }
-                    .buttonStyle(.bordered)
-                    .padding(.top, 6)
-                    status
-
-                    Button("Remove key and consent", role: .destructive) { confirmingRemove = true }
-                        .padding(.top, 24)
-                        .accessibilityIdentifier("ai-manage-remove")
-                    if removeFailed {
-                        Text("The Keychain did not remove the key.").font(.caption).foregroundStyle(.red)
-                    }
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+private extension Array where Element: Equatable {
+    /// `element` right after `anchor`, or at the end without one.
+    func inserting(_ element: Element, after anchor: Element?) -> [Element] {
+        var copy = self
+        if let anchor, let index = copy.firstIndex(of: anchor) {
+            copy.insert(element, at: index + 1)
+        } else {
+            copy.append(element)
         }
-        .sheet(item: $setup) { model in
-            DiaryAISetupView(model: model, offersDraft: false) { _ in
-                setup = nil
-                check = .idle
-            }
-            .aiSheetSize()
-        }
-        .sheet(item: $test) { model in
-            DiaryAIQuickTestView(model: model, modelID: settings.model) { test = nil }
-                .aiSheetSize()
-        }
-        .confirmationDialog(
-            "Remove your \(settings.providerLabel) key from this device? Drafting will need setup again.",
-            isPresented: $confirmingRemove,
-            titleVisibility: .visible
-        ) {
-            Button("Remove", role: .destructive) {
-                do {
-                    try settings.disconnect()
-                    onClose()
-                } catch {
-                    removeFailed = true
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-    }
-
-    private func open(_ step: DiaryAISetupModel.Step) {
-        setup = settings.setupModel(startingAt: step)
-    }
-
-    private func row(_ title: String, _ value: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Text(title)
-                Spacer()
-                Text(value).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
-            }
-            .frame(minHeight: 46)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(id)
-        .overlay(alignment: .bottom) { Divider() }
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        switch check {
-        case .idle, .checking:
-            EmptyView()
-        case .connected:
-            Label("Connected.", systemImage: "checkmark.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(DiaryAIColors.good)
-                .accessibilityIdentifier("ai-manage-status")
-        case let .failed(message, detail):
-            VStack(alignment: .leading, spacing: 4) {
-                Label(message, systemImage: "exclamationmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DiaryAIColors.bad)
-                    .accessibilityIdentifier("ai-manage-status")
-                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-            }
-        }
-    }
-
-    private func checkConnection() {
-        let provider = settings.provider
-        let baseURL = settings.baseURL
-        let key = settings.activeKey ?? ""
-        check = .checking
-        Task {
-            do {
-                _ = try await DiaryAISetupChecker.check(provider, baseURL, key)
-                check = .connected
-            } catch {
-                let failure = (error as? DiaryAIFailure)
-                    ?? DiaryAIFailure((error as? DiaryDraftError) ?? .network(error.localizedDescription))
-                check = .failed(
-                    failure.error.message(providerName: settings.providerLabel, model: settings.model),
-                    detail: failure.detail
-                )
-            }
-        }
+        return copy
     }
 }
 

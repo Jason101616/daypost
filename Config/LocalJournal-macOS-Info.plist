@@ -63,6 +63,8 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>When you ask the Assistant, Daypost reads your calendar to answer, and adds an event only after you confirm it. What it reads goes to your own AI provider.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Daypost may open external media folders you choose.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
@@ -70,9 +72,11 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud.</string>
+	<string>Daypost reads your Photos library to group photos and videos by journal day without copying originals. If you ask, it uses photo times and places to build your footprint, kept on your device and in your iCloud. If you ask the Assistant, it looks at the photos it needs and sends small copies to your own AI provider.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>When you ask the Assistant, Daypost reads your reminders to answer, and adds one only after you confirm it. What it reads goes to your own AI provider.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>Daypost can index media from an external SSD folder you choose.</string>
 	<key>UTImportedTypeDeclarations</key>

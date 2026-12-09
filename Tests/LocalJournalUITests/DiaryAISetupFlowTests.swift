@@ -149,11 +149,40 @@ final class DiaryAISetupFlowTests: XCTestCase {
         XCTAssertTrue(summary.label.contains("Anthropic · claude-haiku-5-5"))
         shot("11-settings-summary")
         summary.tap()
+        // The providers list, default first, then that provider's page.
+        let row = app.buttons["ai-provider-anthropic"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["ai-default-badge"].exists || app.otherElements["ai-default-badge"].exists || row.label.contains("Default"))
+        shot("11b-providers")
+        // Models: every provider's models with search, the default marked.
+        let models = app.buttons["ai-providers-models"]
+        XCTAssertTrue(models.waitForExistence(timeout: 5))
+        models.tap()
+        XCTAssertTrue(app.buttons["ai-models-pick-anthropic-claude-haiku-5-5"].waitForExistence(timeout: 5))
+        let modelSearch = app.searchFields.firstMatch
+        if modelSearch.waitForExistence(timeout: 3) {
+            modelSearch.tap()
+            modelSearch.typeText("opus")
+            XCTAssertTrue(app.buttons["ai-models-pick-anthropic-claude-opus-5-5"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["ai-models-pick-anthropic-claude-haiku-5-5"].exists)
+            shot("11c-models-search")
+            for name in ["close", "Close", "Cancel"] where app.buttons[name].exists {
+                app.buttons[name].tap()
+                break
+            }
+        }
+        let back = ["BackButton", "AI Providers", "Back"].map { app.buttons[$0] }.first { $0.waitForExistence(timeout: 2) }
+        XCTAssertNotNil(back, "the Models page goes back to the providers: " + app.buttons.allElementsBoundByIndex.suffix(25).map { "\($0.identifier)|\($0.label)" }.joined(separator: ", "))
+        back?.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
         XCTAssertTrue(app.buttons["ai-manage-check"].waitForExistence(timeout: 5))
         app.buttons["ai-manage-check"].tap()
         XCTAssertTrue(app.staticTexts["ai-manage-status"].waitForExistence(timeout: 10))
         shot("12-manage")
-        app.buttons["ai-manage-remove"].tap()
+        let remove1 = app.buttons["ai-manage-remove"]
+        for _ in 0..<6 where !remove1.isHittable { app.swipeUp() }
+        remove1.tap()
         let remove = app.buttons["Remove"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         remove.tap()

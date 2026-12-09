@@ -183,6 +183,8 @@ public struct FootprintLifetime: Equatable, Sendable {
     /// Days known from photos alone, which add no distance.
     public var photoOnlyDays = 0
     public var places: [FootprintCoordinate] = []
+    /// How many places there are; `places` holds only as many as the map draws.
+    public var placeCount = 0
     /// Where the days were spent, busiest last.
     public var heat: [Heat] = []
     public static let heatLimit = 400
@@ -233,6 +235,7 @@ public struct FootprintLifetime: Equatable, Sendable {
         heat = cells.sorted { ($0.value.days, $0.key) < ($1.value.days, $1.key) }
             .suffix(Self.heatLimit)
             .map { Heat(center: $0.value.center, days: $0.value.days) }
+        placeCount = places.count
         // The map stays responsive; totals above still count everything.
         if lines.count > Self.lineLimit { lines = Array(lines.suffix(Self.lineLimit)) }
         if places.count > Self.placeLimit { places = Array(places.suffix(Self.placeLimit)) }

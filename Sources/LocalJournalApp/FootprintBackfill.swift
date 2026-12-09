@@ -73,7 +73,7 @@ final class FootprintPhotoBackfill {
         var points = await model.mediaLibrary.footprintPoints(modifiedSince: lastRun, scanned: scan)
         var dates: Set<String>?
         if lastRun != nil {
-            var touched = Set(points.map { FootprintCalendar.dayString(for: $0.time, in: .current) })
+            var touched = Set(points.map { FootprintCalendar.recordDayString(for: $0.time, in: .current) })
             touched.formUnion(UserDefaults.standard.stringArray(forKey: retryKey) ?? [])
             if touched.count > Self.fullPassThreshold {
                 // One read of everything; still only the touched days are rebuilt.
@@ -82,7 +82,7 @@ final class FootprintPhotoBackfill {
                 // A changed day is rebuilt from all of its photos.
                 points = []
                 for date in touched.sorted() {
-                    guard let interval = FootprintCalendar.interval(ofDay: date, in: .current) else { continue }
+                    guard let interval = FootprintCalendar.recordInterval(ofDay: date, in: .current) else { continue }
                     points += await model.mediaLibrary.footprintPoints(in: DateInterval(
                         start: interval.start.addingTimeInterval(-12 * 3600),
                         end: interval.end.addingTimeInterval(12 * 3600)

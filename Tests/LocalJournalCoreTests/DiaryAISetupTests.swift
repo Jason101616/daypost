@@ -427,10 +427,23 @@ final class DiaryAISetupTests: XCTestCase {
             XCTAssertNil(vendor.configuration(in: [vendor.configurationKey: "NO|abc|x"]))
             XCTAssertNil(vendor.configuration(in: [vendor.configurationKey: "YES||x"]))
         }
-        XCTAssertEqual(
-            DiaryAIVendorSignIn.claude.configuration(in: ["AIVendorSignIn_claude": "YES|ours|daypost://done"]),
-            .init(clientID: "ours", redirectURI: "daypost://done")
+        // A client ID alone is not enough: the vendor's own https addresses
+        // come from the build too, since none are built in.
+        XCTAssertNil(DiaryAIVendorSignIn.claude.configuration(in: ["AIVendorSignIn_claude": "YES|ours|daypost://done"]))
+        XCTAssertNil(DiaryAIVendorSignIn.claude.configuration(
+            in: ["AIVendorSignIn_claude": "YES|ours|daypost://done|http://a.example/auth|https://a.example/token|s"]
+        ))
+        let browser = DiaryAIVendorSignIn.claude.configuration(
+            in: ["AIVendorSignIn_claude": "YES|ours|daypost://done|https://a.example/auth|https://a.example/token|read write"]
         )
+        XCTAssertEqual(browser, .init(
+            clientID: "ours", redirectURI: "daypost://done", authorizationURL: URL(string: "https://a.example/auth"),
+            tokenURL: URL(string: "https://a.example/token"), scope: "read write"
+        ))
+        XCTAssertEqual(browser?.flow, .browser)
+        XCTAssertEqual(DiaryAIVendorSignIn.kimi.configuration(
+            in: ["AIVendorSignIn_kimi": "YES|ours||https://a.example/device|https://a.example/token|"]
+        )?.flow, .deviceCode)
         XCTAssertNil(DiaryAIVendorSignIn.copilot.apiKeyProvider)
         XCTAssertEqual(DiaryAIVendorSignIn.claude.apiKeyProvider, .anthropic)
     }

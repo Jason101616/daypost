@@ -1,3 +1,4 @@
+import Foundation
 import LocalJournalCloudKit
 import LocalJournalCore
 
@@ -8,6 +9,11 @@ import LocalJournalCore
 @_cdecl("LocalJournalOfficialInstallMediaPlaceholderStore")
 public func localJournalOfficialInstallMediaPlaceholderStore() {
     MediaPlaceholderRemoteStoreRegistry.install(CloudKitMediaPlaceholderStore())
+}
+
+/// The Assistant's iCloud chat transport, for the official app targets only.
+public func localJournalOfficialAssistantChatRemote(folder: URL) -> any AssistantChatRemote {
+    CloudKitAssistantChatRemote(folder: folder)
 }
 
 private let localJournalOfficialCloudKitProductionRuntimeComposition =

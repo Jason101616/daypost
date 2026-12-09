@@ -452,6 +452,24 @@ struct SettingsView: View {
         ] == "1"
     }
 
+    /// Where the code Daypost's AI connections are derived from lives.
+    static let openMinisURL = URL(string: "https://github.com/OpenMinis/OpenMinis")!
+    private static var versionLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Version \(version) (\(build))"
+    }
+
+    private static let aboutLinks: [(title: String, symbol: String, id: String, url: URL)] = [
+        ("Community (Discord)", "bubble.left.and.bubble.right", "settings-about-discord",
+         URL(string: "https://discord.gg/rhCkUMNS4")!),
+        ("Source code (GitHub)", "chevron.left.forwardslash.chevron.right", "settings-about-source",
+         URL(string: "https://github.com/Jason101616/daypost")!),
+        ("Website", "globe", "settings-about-website",
+         URL(string: "https://jason101616.github.io/daypost-support/")!),
+    ]
+
     private var productSettingsBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -525,6 +543,7 @@ struct SettingsView: View {
                 FootprintSettingsSection()
 
                 DiaryAISettingsSection()
+                AssistantSettingsSection()
 
                 GroupBox("Privacy") {
                     VStack(alignment: .leading, spacing: 12) {
@@ -548,6 +567,29 @@ struct SettingsView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+
+                GroupBox("About") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Self.aboutLinks, id: \.id) { link in
+                            Link(destination: link.url) {
+                                Label(link.title, systemImage: link.symbol)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityIdentifier(link.id)
+                        }
+                        Divider()
+                        Text(Self.versionLine)
+                            .accessibilityIdentifier("me-about-version")
+                        Text("© 2026 Daypost")
+                            .accessibilityIdentifier("settings-about-copyright")
+                        Text("Portions derived from OpenMinis (GPL-3.0)")
+                        Link("github.com/OpenMinis/OpenMinis", destination: Self.openMinisURL)
+                            .font(.callout)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityIdentifier("me-row-about")
             }
             .padding(20)
         }

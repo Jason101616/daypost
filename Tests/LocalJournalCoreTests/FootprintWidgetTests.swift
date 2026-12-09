@@ -71,6 +71,16 @@ final class FootprintWidgetTests: XCTestCase {
         XCTAssertTrue(throttle.admit(at: start.addingTimeInterval(-3600)), "A clock set back does not stall")
     }
 
+    func testBackgroundWritesAreSpacedFurtherButChangesStillGoAtOnce() {
+        var throttle = FootprintSnapshotThrottle()
+        let start = date("2026-03-10T10:00:00Z")
+        let spacing = FootprintSnapshotThrottle.backgroundWidgetSpacing
+        XCTAssertTrue(throttle.admit(at: start, spacing: spacing))
+        XCTAssertFalse(throttle.admit(at: start.addingTimeInterval(14 * 60), spacing: spacing))
+        XCTAssertTrue(throttle.admit(at: start.addingTimeInterval(15 * 60), spacing: spacing))
+        XCTAssertTrue(throttle.admit(at: start.addingTimeInterval(15 * 60 + 5), spacing: spacing, immediately: true))
+    }
+
     func testStoreReadsBackWhatItWroteAndRejectsOtherVersions() throws {
         let store = FootprintWidgetStore(directory: directory.appendingPathComponent("group", isDirectory: true))
         XCTAssertNil(store.read())
@@ -87,11 +97,11 @@ final class FootprintWidgetTests: XCTestCase {
 
     func testBuilderCountsTodayAndTheSixDaysBefore() throws {
         let today = walk(from: date("2026-03-10T09:00:00Z"), count: 40)
-        // 03:00 still belongs to the day before, which starts at 04:00.
-        let earlier = walk(from: date("2026-03-10T03:00:00Z"), count: 20)
+        // Before midnight is the day before.
+        let earlier = walk(from: date("2026-03-09T23:00:00Z"), count: 20)
         let snapshot = build(try database(today + earlier), now: date("2026-03-10T10:00:00Z"))
         XCTAssertEqual(snapshot.day, "2026-03-10")
-        XCTAssertEqual(snapshot.dayEnd, date("2026-03-11T04:00:00Z"))
+        XCTAssertEqual(snapshot.dayEnd, date("2026-03-11T00:00:00Z"))
         XCTAssertEqual(snapshot.points, 40)
         XCTAssertEqual(snapshot.distance, 39 * 40, accuracy: 120)
         XCTAssertEqual(snapshot.week.map(\.date), (4...10).map { String(format: "2026-03-%02d", $0) })
@@ -138,8 +148,8 @@ final class FootprintWidgetTests: XCTestCase {
     func testANewDayStartsEmptyAndMovesTheWeekAlong() throws {
         let database = try database(walk(from: date("2026-03-10T09:00:00Z"), count: 40))
         let snapshot = build(database, now: date("2026-03-10T10:00:00Z"))
-        XCTAssertEqual(snapshot.current(at: date("2026-03-11T03:59:00Z"), calendar: calendar), snapshot)
-        let next = snapshot.current(at: date("2026-03-11T05:00:00Z"), calendar: calendar)
+        XCTAssertEqual(snapshot.current(at: date("2026-03-10T23:59:00Z"), calendar: calendar), snapshot)
+        let next = snapshot.current(at: date("2026-03-11T00:05:00Z"), calendar: calendar)
         XCTAssertEqual(next.day, "2026-03-11")
         XCTAssertEqual(next.points, 0)
         XCTAssertEqual(next.distance, 0)

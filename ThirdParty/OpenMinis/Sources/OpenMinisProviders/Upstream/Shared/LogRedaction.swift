@@ -15,7 +15,7 @@ import Foundation
 /// logs was 73 MB with token prefixes in it, and those logs get exported and
 /// shared. Pretty-printing multi-MB bodies for the log also cost memory on the
 /// send path.
-enum LogRedaction {
+public enum LogRedaction {
     /// How much of a request body's head a log line keeps.
     static let bodyHeadChars = 160
 
@@ -66,7 +66,7 @@ enum LogRedaction {
     }()
 
     /// Replaces API-key / bearer-token looking strings.
-    static func scrubTokens(_ text: String) -> String {
+    public static func scrubTokens(_ text: String) -> String {
         var out = text
         for (regex, template) in tokenPatterns {
             let range = NSRange(out.startIndex..., in: out)
@@ -95,7 +95,7 @@ enum LogRedaction {
     /// Text leaving the device (crash-diagnostics export, debug.crashDiag.read):
     /// sk- keys, Bearer tokens and Authorization values, URL query parameters
     /// and e-mail addresses are replaced.
-    static func sanitizeForExport(_ text: String) -> String {
+    public static func sanitizeForExport(_ text: String) -> String {
         var out = text
         for (regex, template) in exportPatterns {
             let range = NSRange(out.startIndex..., in: out)
@@ -113,7 +113,7 @@ enum LogRedaction {
     /// [T-log-redaction] carried multi-line pretty-printed bodies (chat history,
     /// tool output, system prompt); this strips them without touching other
     /// multi-line entries.
-    static func sanitizeLogForExport(_ log: String) -> String {
+    public static func sanitizeLogForExport(_ log: String) -> String {
         var out: [Substring] = []
         var dropping = false
         var dropped = 0

@@ -9,3 +9,11 @@
 "Switch ${applicationName} recording mode" = "${applicationName}切换记录模式";
 "Show today's footprint in ${applicationName}" = "用${applicationName}显示今日足迹";
 "Show my ${applicationName} footprint" = "${applicationName}今日足迹";
+"Ask ${applicationName}" = "问问${applicationName}";
+"Ask the ${applicationName} Assistant" = "问${applicationName}助手";
+"New ${applicationName} chat" = "新建${applicationName}对话";
+"Send a prompt to ${applicationName}" = "发消息给${applicationName}";
+"Send to the ${applicationName} Assistant" = "发给${applicationName}助手";
+"List ${applicationName} chats" = "列出${applicationName}对话";
+"Show ${applicationName} chats" = "显示${applicationName}对话";
+"Open a ${applicationName} chat" = "打开${applicationName}对话";

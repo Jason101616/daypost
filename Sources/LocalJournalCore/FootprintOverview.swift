@@ -34,6 +34,16 @@ public struct FootprintRegionCache: Sendable {
         return (try? JSONDecoder().decode([String: FootprintRegion].self, from: data)) ?? [:]
     }
 
+    private static let writing = NSLock()
+
+    /// Adds newly looked-up cells to what is saved. Several screens learn at
+    /// once, so reading and writing happen together or names are lost.
+    public func add(_ regions: [String: FootprintRegion]) {
+        Self.writing.lock()
+        defer { Self.writing.unlock() }
+        save(load().merging(regions) { _, latest in latest })
+    }
+
     public func save(_ regions: [String: FootprintRegion]) {
         guard let data = try? JSONEncoder().encode(regions) else { return }
         try? FileManager.default.createDirectory(
@@ -44,7 +54,7 @@ public struct FootprintRegionCache: Sendable {
 }
 
 public struct FootprintOverview: Equatable, Sendable {
-    public struct Place: Equatable, Identifiable, Sendable {
+    public struct Place: Codable, Equatable, Identifiable, Sendable {
         public var name: String
         /// The country, for a city.
         public var detail: String?
@@ -55,13 +65,16 @@ public struct FootprintOverview: Equatable, Sendable {
         public var id: String { name + "|" + (detail ?? "") }
     }
 
-    public struct Unresolved: Equatable, Sendable {
+    public struct Unresolved: Codable, Equatable, Sendable {
         public var cell: String
         public var coordinate: FootprintCoordinate
     }
 
     public var dayCount = 0
+    /// Recorded and imported routes only.
     public var distance = 0.0
+    /// Photo-to-photo legs on days with no route, a guess.
+    public var estimatedDistance = 0.0
     /// Most days first, then most time.
     public var cities: [Place] = []
     public var countries: [Place] = []
@@ -83,6 +96,7 @@ public struct FootprintOverview: Equatable, Sendable {
         }
         for day in filled {
             distance += day.totalDistance
+            if !day.hasMeasuredDistance { estimatedDistance += day.estimatedDistance }
             for stay in day.stays {
                 let cell = FootprintRegion.cell(for: stay.center)
                 guard let region = regions[cell] else {
@@ -91,8 +105,9 @@ public struct FootprintOverview: Equatable, Sendable {
                     }
                     continue
                 }
-                if let city = region.city { add(&cityTotals, city, region.country, day.date, stay.duration) }
-                if let country = region.country { add(&countryTotals, country, nil, day.date, stay.duration) }
+                // Open water and the like come back with an empty name.
+                if let city = region.city, !city.isEmpty { add(&cityTotals, city, region.country, day.date, stay.duration) }
+                if let country = region.country, !country.isEmpty { add(&countryTotals, country, nil, day.date, stay.duration) }
             }
         }
         func ranked(_ totals: [String: (place: Place, days: Set<String>)]) -> [Place] {

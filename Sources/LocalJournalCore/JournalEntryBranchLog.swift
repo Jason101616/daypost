@@ -1065,7 +1065,12 @@ public struct JournalEntryBranchSnapshot: Equatable, Sendable {
 
     /// Builds the complete projection in one pass so a 10,000-entry Timeline
     /// never rescans the full branch graph once per row.
-    public func verifiedCreationDates() -> [EntryID: Date] {
+    ///
+    /// Decodes one sidecar per entry, so it must not run on the main actor for
+    /// a journal of any size; pass a `cache` to decode each event only once.
+    public func verifiedCreationDates(
+        cache: JournalCreationDateCache? = nil
+    ) -> [EntryID: Date] {
         let incomplete = Set(incompleteOperationIDs)
         let divergentEntryIDs = Set(canonicalDivergences.map(\.entryID))
         var rootsByEntryID: [EntryID: [JournalEntryBranchEvent]] = [:]
@@ -1078,17 +1083,33 @@ public struct JournalEntryBranchSnapshot: Equatable, Sendable {
         var result: [EntryID: Date] = [:]
         result.reserveCapacity(rootsByEntryID.count)
         for (entryID, candidates) in rootsByEntryID where candidates.count == 1 {
-            guard case .snapshot(let content) = candidates[0].payload,
-                  let entry = try? content.reconstructedVersionedEntry(
-                    entryID: entryID
-                  )
-            else { continue }
-            let value = entry.entry.sidecar.updatedAt
-            guard value.timeIntervalSinceReferenceDate.isFinite,
-                  value > .distantPast else { continue }
-            result[entryID] = value
+            let root = candidates[0]
+            func decode() -> Date? {
+                guard case .snapshot(let content) = root.payload,
+                      let entry = try? content.reconstructedVersionedEntry(
+                        entryID: entryID
+                      )
+                else { return nil }
+                let value = entry.entry.sidecar.updatedAt
+                guard value.timeIntervalSinceReferenceDate.isFinite,
+                      value > .distantPast else { return nil }
+                return value
+            }
+            if let value = cache.map({ $0.date(for: root.selfHash, decode: decode) })
+                ?? decode() {
+                result[entryID] = value
+            }
         }
         return result
+    }
+
+    /// The same projection worked out on a background thread.
+    public func verifiedCreationDatesOffMain(
+        cache: JournalCreationDateCache
+    ) async -> [EntryID: Date] {
+        await Task.detached(priority: .userInitiated) {
+            verifiedCreationDates(cache: cache)
+        }.value
     }
 
     /// Every canonical locator ever named by this logical entry. Conflict

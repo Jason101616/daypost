@@ -1,6 +1,6 @@
 // Single source of truth for every Xcode app target.
 MARKETING_VERSION = 1.2
-CURRENT_PROJECT_VERSION = 104
+CURRENT_PROJECT_VERSION = 114
 
 #include "Identity.xcconfig"
 

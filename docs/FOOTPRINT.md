@@ -10,8 +10,7 @@ Stays and trips for each logical day (04:00 to 04:00), parsed on device.
 | Place names | `location-names.json`, keys `fp:lat,lon` (looked up) and `fpu:lat,lon` (typed by the user) | Yes |
 | Raw fixes | SQLite under Application Support, one per journal root | No |
 
-Day files are **not** inside `entries/`: older releases report any unfamiliar
-JSON there as a damaged entry.
+Day files are **not** inside `entries/`: older releases report any unfamiliar JSON there as a damaged entry.
 
 Deleting a day removes its raw fixes and leaves an empty file with `deletedAt`,
 so photo backfill or another device cannot revive it. Importing a file or new
@@ -50,12 +49,13 @@ The parser is written for this project; no third-party code is included.
 
 - Ranges: Day, Week (last 7 days), Month and Year (calendar), All.
 - Day shows distance by clock hour with height on its own scale, distance,
-  track points (this device's fixes) and steps; stays sit over the map.
+  steps and places; stays sit over the map. Point counts are shown only in
+  Diagnostics.
 - Steps come from `CMPedometer`, only with Motion & Fitness access and only for
   the week the sensor keeps. They are never estimated or saved.
 - Heights are stored with new fixes in the local database (`alt` column); older
   fixes and imported days have none.
-- Share makes a picture of the route and totals, with no map underneath.
+- The panel's Share opens the share poster below for what the panel shows.
 
 ## History that arrives by itself
 
@@ -73,7 +73,8 @@ The parser is written for this project; no third-party code is included.
 
 `DaypostWidgets` (widget extension) draws the lock screen tiles and Dynamic
 Island; the app words every value. The app starts it when in front, updates it
-at most every 15 s from the recorder, and ends it when recording is turned off.
+from the recorder at most every minute (3 minutes in background), and ends it
+when recording is turned off.
 Pause and Resume run in the app. iOS ends an activity after about 8 hours; it
 starts again the next time Daypost is opened. Settings can turn it off.
 
@@ -83,21 +84,37 @@ Consecutive places with nothing recorded between them get an estimated route:
 `MKDirections` (walking at 6 km/h or less over up to 5 km, otherwise driving),
 one request per 1.5 s, or a great-circle arc over 300 km, above 250 km/h implied
 or when there is no road. Cached on this device (`<database>.routes.json`),
-drawn dashed, replayed after real points, and never added to recorded distance.
+drawn as the same unbroken line but lighter, replayed after real points, and
+never added to recorded distance. Replay runs at one speed between stops, eased
+only as it leaves and arrives.
 This sends the two places' coordinates to Apple Maps. Transit is not requested.
 
 ## Atlas, layers and replay
 
-- Overview is a map of the chosen period (all time or a year) under a sheet of
-  totals, cities, countries and days per year.
+- Overview is a row of cards swiped sideways, all time and then each year,
+  newest first: distance, days, cities, countries and the four cities with most
+  days, over a map of up to 40 dots that moves once a swipe settles. The cards
+  (`FootprintOverviewSnapshot`) are built off the main thread, kept in memory and
+  on this device, and shown from there at once. `FootprintRegionResolver` names
+  new areas in the background, one per 1.5 s, saving in batches.
 - Range maps have two layers: Explored Fog (a Canvas veil lifted along recorded
   routes and around places, not along estimates) and Heatmap (500 m cells by
   days spent, log scaled). No third-party code.
 - Replay runs on a playback clock (`FootprintReplayTrack`): 20 to 30 s a day at
-  1×, short pauses at places, moves eased and smoothed. `FootprintReplayDriver`
+  1×, short pauses at places, moves smoothed and the whole day one unbroken
+  line. `FootprintReplayDriver`
   ticks on the display link; `FootprintReplayMap` (MKMapView) moves the marker
   every frame and closes the camera with a damped step, at a steady zoom per
   segment. The map's accessibility value reports frames and slow frames.
+
+## Map mode and style
+
+The panel's map button hides the panel for a full map: Loc, Style, Search and
+Info on the right, distance, places, time on the move and average and top speed at the lower
+left, and Custom / Today / Yesterday with Overview along the bottom. Style sets
+track colour, width, opacity, map style (including satellite and a 3D globe) and
+the connect distance used when today and later days are built. Search sends the
+typed text to Apple Maps.
 
 ## Onboarding and backfill
 
@@ -157,14 +174,17 @@ This sends the two places' coordinates to Apple Maps. Transit is not requested.
 `FootprintRecorder` (iOS) feeds it from standard location updates with no
 distance filter and no automatic pausing:
 
-- Moving: blue indicator on. Balanced (10 m accuracy, 20 m filter) saves a fix
-  about every 30 m, High accuracy about every 12 m, Power saver (100 m accuracy
+- Moving: blue indicator on. Balanced (10 m accuracy) saves a fix about every
+  30 m at walking pace, spreading with speed (25 m + 3 s of travel, at most
+  120 m; the distance filter follows, 20 to 80 m), High accuracy about every 12 m, Power saver (100 m accuracy
   and filter) about every 150 m.
 - Sleeping, after 3 minutes without getting anywhere: standard updates stop, so
   the app may be suspended.
 - Battery: backfills run only in front (route estimates for ranges only on
-  power, once a day), today rebuilds at most every 15 s and only in front, and
-  the Live Activity updates at most once a minute or every ten points.
+  power, once a day), today rebuilds at most every 15 s and only in front.
+  Routine Live Activity updates come at most once a minute in front and every
+  3 minutes in background; widgets every minute and every 15 minutes. Changes
+  of state go at once. In background the iCloud journal is not watched.
   Diagnostics shows time per state and each job's cost.
 - Visits, significant change and a 150 m `CLMonitor` exit region stay armed to
   relaunch the app if it is ended. `resumeAfterLaunch()` restarts everything
@@ -213,3 +233,17 @@ only (`FootprintYearSummary`).
 - Home is a place marked or named "Home", else the spot slept at on three or
   more nights. Farthest-from-home and most-visited depend on it.
 - An empty year shows one card saying so; partial years are labelled.
+
+## Share posters
+
+The panel's Share, day "•••" → Share Poster, the Overview share button, and the
+year story's last card. Route, Photos (up to six) and Year styles, drawn at 1080×1920 with
+`ImageRenderer`; the preview is the exported picture.
+
+- "Hide home, work and sleep" (on by default) cuts routes within 500 m
+  (`FootprintSharePrivacy`): marked frequent places, places named home or work,
+  spots slept at on three or more nights, and the nights of the shared days and
+  their neighbours, including where a shared day began in the morning. Places
+  and photos inside are left out; a photo whose position is unknown is too.
+- Turning place names off also drops the map, whose labels cannot be removed.
+- Distances on the poster are the true totals.

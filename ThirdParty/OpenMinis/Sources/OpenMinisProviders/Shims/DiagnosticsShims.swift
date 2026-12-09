@@ -3,7 +3,11 @@
 // copy of a request, a response or a key.
 import Foundation
 
-func AppLocalized(_ key: String, comment: String = "") -> String { key }
+/// Upstream's localized lookup, from the app's string catalog (upstream's
+/// translations where the English is the same); the key itself otherwise.
+func AppLocalized(_ key: String, comment: String = "") -> String {
+    Bundle.main.localizedString(forKey: key, value: key, table: nil)
+}
 
 struct AppLogger: Sendable {
     init(category: String) {}
